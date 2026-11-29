@@ -535,30 +535,36 @@ Settings, controls and visual effects are the same for both games. **TIME PLAYED
 
 ### Aspect ratio
 
-**Settings → Display → Aspect ratio** decides the picture's shape. 16:9 and 4:3 fill the window, whatever its shape, with no bars beside the picture:
+**Settings → Display → Aspect ratio** decides the picture's shape. 16:9 and 4:3 fill the window, whatever its shape, with no bars beside the picture (unless you give 4:3 a border, below):
 
 | Choice | What you see |
 | --- | --- |
 | 16:9 (Widescreen) | The default. The game draws in widescreen, stretched to fill your window (on a 16:9 screen, nothing changes). Sonic Riders, made for 4:3, is stretched to fill it too, as Dolphin's Stretch to Window does |
-| 4:3 | The games' original 4:3 picture, menus and HUD included, stretched to fill the window, as Dolphin's Stretch to Window does |
+| 4:3 | The games' original 4:3 picture, menus and HUD included, stretched to fill the window, as Dolphin's Stretch to Window does; or, with a 4:3 border, in its own shape with the border beside it |
 | Custom (experimental) | A shape you type or pick, from 1:1 to 6:1 (such as 16:10, 21:9 or 32:9); in a window of another shape, bars fill the rest |
 
 16:9 and 4:3 stretch the whole picture, characters included, as it is. Custom instead keeps the race's proportions: it is the game's 3D view that widens or narrows (Dolphin's widescreen hack), not the picture that stretches. Where it shows the race wider than the game draws it, something at the very edge of the screen can sometimes appear or disappear suddenly, since the game doesn't draw what it thinks is out of view: hence experimental. In Netplay, everyone plays with the host's 16:9 or 4:3 choice, and each picture fills its own window.
 
-Until 0.1.4 there were also **Stretch** and **Ultrawide**, which become 16:9 (now Stretch is what 16:9 does; for Ultrawide's wider race, choose Custom with your screen's shape), and pictures in the bars beside a 4:3 game (**4:3 borders**), which aren't needed now that 4:3 fills the window.
+**4:3 borders:** with 4:3 chosen, **Settings → Display → 4:3 borders**, or the in-game menu's **Quick settings**, can put a moving picture beside the game: **Green grid** (the title screen's green walls) or **White grid** (its white room), their grids sliding as on the title screen, or **Random**, one of them each time the game opens. With a border, the game keeps its 4:3 shape and the border fills the rest of the window; with **None**, the default, the picture fills the window as above. Nothing changes in 16:9 or Custom, and in Netplay only you see your border. The pictures are in `docs/borders/`, drawn by `tools/make_game_borders.py`.
+
+Until 0.1.4 there were also **Stretch** and **Ultrawide**, which become 16:9 (now Stretch is what 16:9 does; for Ultrawide's wider race, choose Custom with your screen's shape).
 
 ### In-game menu
 
 While playing, press **M** on the keyboard, or **Guide / Home** or **Select** (View, Share, −, ⧉) on the gamepad (the **Menu** and **−** buttons of the SR-Source controller), to open the menu. In solo play the game pauses. Move with the D-pad, the control stick or the arrow keys, choose with **A** (S on the keyboard) and go back with **B** (D); the same button again closes it. The line at the bottom of the menu shows those buttons as your controller prints them (Xbox's A and B, PlayStation's cross and circle, a Nintendo pad's B and A), or as keyboard keys if the keyboard was the last thing you pressed; if you remap A or B in your controller profile, it shows the new ones.
 
 - **Continue** goes back to the game.
-- **Quick settings** change the visual effect, the internal resolution and the game's volume. Choose a row and press left or right (A goes round the choices): the change shows at once, even with the game paused, and the launcher keeps it for next time.
+- **Quick settings** change the visual effect, the internal resolution, the game's volume, for a 4:3 game its border, and where the FPS counter shows. Choose a row and press left or right (A goes round the choices): the change shows at once, even with the game paused, and the launcher keeps it for next time.
 - **See controls** shows what each button of the GameCube controller is on your gamepad and on the keyboard, as your controller profile has them.
 - **Take screenshot** takes a screenshot at high resolution (see below); the menu stays open.
 - **Back to the launcher** closes the game and shows the launcher again.
 - **Quit game** closes the game and the launcher.
 
 The last two ask first, since progress the game hasn't saved is lost. In Netplay the match keeps going behind the menu, the game gets no input from you while it is open, and **Back to the lobby** ends the match for every player.
+
+The menu has the launcher's sounds: as it opens and closes, as you move, choose and go back, and as a quick setting changes. They follow the launcher's music volume (**Settings → Launcher and lobby music**): at Off, the menu is silent.
+
+**FPS counter:** **Settings → Display → FPS counter**, or the menu's **Quick settings**, puts a small counter in a corner of the game: the frames per second (green-yellow at 60, amber and then red as they drop), the milliseconds per frame and a line of the last two seconds or so of frames. It costs the game next to nothing and hides while the menu is open. It starts hidden; choosing its corner from the menu lets you see whether it covers part of the game's HUD. The window's title no longer shows the FPS.
 
 **Visual effects** are drawn over the game's picture, in one pass, so they run on integrated graphics such as a laptop's:
 
@@ -586,7 +592,7 @@ The launcher keeps its settings in `config.ini` inside the SR-Source user direct
 
 ## 🌐 Netplay
 
-Netplay lets up to four players race together. On the launcher's **PLAY** page, one player presses **Host Netplay** and the others **Join Netplay**; everyone then waits in the Netplay lobby until the host starts the match. Both have a **Game** row: everyone chooses the same game as the host. There are two ways to connect:
+Netplay lets up to four players race together. On the launcher's **PLAY** page, one player presses **Host Netplay** and the others **Join Netplay**; everyone then waits in the Netplay lobby until the host starts the match. The lobby is in the title screen's white room, its grids running, with SR-Source's logo over NETPLAY on the left, the chat under them, and the lobby itself on a dark card on the right. Both have a **Game** row: everyone chooses the same game as the host. There are two ways to connect:
 
 - **Invite code** (default): the host gets an 8-character code (numbers and the letters a–f) to share with friends, who type it in **Join Netplay**. Nobody sees anybody else's IP address. Codes are handed out by the public server of the Dolphin project (`stun.dolphin-emu.org`); `invite_server` in the `[Netplay]` section of `config.ini` can name another one.
 - **Direct IP:** friends connect to the host's address and UDP port (2626 by default). It is meant for players on the same network or on [Tailscale](https://tailscale.com/).

@@ -1,4 +1,25 @@
 [en]
+# 0.3.0
+A new arcade launcher: a title screen, new music and sounds, every page redone, and the whole controller to remap.
+
+- Title screen: SR-Source's logo on white, with PRESS ANY BUTTON. Press it and the camera pulls back from the riders' feet to the whole scene, with its green walls and the grids of the ceiling and the floor running into the distance
+- New launcher music, "SR: Source Launcher" by SimplyChris, with its name on screen while it plays (NOW PLAYING)
+- New sounds: pressing a button on the title screen, changing pages, opening What's New? and Netplay, going back, and launching a game
+- PLAY: LAUNCH opens the game you chose right below it, among the ones you have installed. Y opens What's New? and X, Netplay
+- Launching a game: the walls open like doors and the camera rushes into the logo; then the loading screen, with the logo and a progress bar
+- Every page is dark glass over the scene, with the pages in a bar along the bottom (LB/RB, or Q/E), and the whole row you are on lights up
+- Settings in rows, with selectors and switches, in two subpages (LT/RT), and a strip at the bottom that explains the option you are on
+- Controls: a drawing of your controller or keyboard that lights up what you press. Every input of the GameCube controller can be changed, on the controller and on the keyboard: the buttons, the stick, the C-stick and the D-pad. Pick a row and press the new button
+- Mods & expansions: your mods on the left and, on the right, the one you pick, with its picture, its description and what's new in its version, in the launcher's language
+- Netplay: a new lobby, in the title screen's white room with its grids running, SR-Source's logo over NETPLAY and speed lines. It has a chat, and it shows up once the loading screen is gone
+- In-game menu (M): redone in the launcher's look, as a racing game's pause. A dark panel slides in from the left, the chosen option sits on a lime band that slides to it, and behind it the game stays in sight, under a big PAUSED, the title screen's grid and speed lines
+- The in-game menu has sounds, the launcher's: when it opens, as you move, choose and go back, and when you change a setting
+- 4:3 borders are back: with 4:3 chosen, Settings (Display) and the menu's Quick settings let you put Green grid or White grid beside the game, the title screen's green walls and white room, with their grids sliding. With a border the game keeps its 4:3 shape; with None it fills the window, as before. Nothing changes in 16:9 or Custom
+- FPS counter: the FPS no longer show in the window's title but small in a corner of the game, with the milliseconds per frame and a line of the last frames. Hidden or in any corner, in Settings (Display) and in the menu's Quick settings
+- Credits: Special Thanks, to SimplyChris (the launcher's music) and Ch3rrywolves (artwork and submissions to SteamGridDB)
+- Fixed: letters or the controller drawing flickering in the launcher (issue #6). The launcher now draws with OpenGL on Linux and Direct3D 11 on Windows
+- The launcher draws at most 60 frames per second, and asks less of your PC
+
 # 0.2.5
 Mods' textures from the first frame, a launcher that stays out of the way while a game loads, and the lightest settings for new players.
 
@@ -112,6 +133,27 @@ First public build of SR-ZGS: Sonic Riders: Zero Gravity as a static recompilati
 - Builds for Linux and, still experimental, for Windows
 
 [es]
+# 0.3.0
+Un launcher arcade nuevo: pantalla de título, música y sonidos nuevos, todas las páginas rehechas y todo el mando para cambiar.
+
+- Pantalla de título: el logo de SR-Source sobre blanco, con PULSA UN BOTÓN. Al pulsar, la cámara se aleja desde los pies de los corredores hasta ver toda la escena, con sus paredes verdes y las cuadrículas del techo y del suelo corriendo hacia el fondo
+- Música nueva en el launcher, «SR: Source Launcher», de SimplyChris, con su nombre en pantalla mientras suena (REPRODUCIENDO)
+- Sonidos nuevos: al pulsar en la pantalla de título, al cambiar de página, al abrir Novedades y Netplay, al volver atrás y al lanzar un juego
+- JUGAR: LANZAR abre el juego que elijas justo debajo, entre los que tienes instalados. Y abre las Novedades y X, Netplay
+- Al lanzar un juego, las paredes se abren como puertas y la cámara se lanza hacia el logo; después, la pantalla de carga, con el logo y una barra de progreso
+- Todas las páginas son de cristal oscuro sobre la escena, con las páginas en una barra abajo (LB/RB, o Q/E), y se ilumina la fila entera en la que estás
+- Ajustes en filas, con selectores e interruptores, en dos subpáginas (LT/RT), y una franja abajo que explica la opción en la que estás
+- Controles: un dibujo de tu mando o de tu teclado que ilumina lo que pulsas. Se puede cambiar todo el mando de GameCube, en el mando y en el teclado: los botones, el stick, el stick C y la cruceta. Elige una fila y pulsa el botón nuevo
+- Mods y expansiones: tus mods a la izquierda y, a la derecha, el que elijas, con su imagen, su descripción y lo nuevo de su versión, en el idioma del launcher
+- Netplay: un lobby nuevo, en la sala blanca de la pantalla de título con sus grids corriendo, el logo de SR-Source sobre NETPLAY y líneas de velocidad. Tiene chat, y aparece cuando ya se fue la pantalla de carga
+- Menú del juego (M): rehecho con el aspecto del launcher, como la pausa de un juego de carreras. Un panel oscuro entra desde la izquierda, la opción elegida va sobre una banda lima que se desliza hasta ella y detrás se sigue viendo el juego, con un PAUSA grande, el grid de la pantalla de título y líneas de velocidad
+- El menú del juego tiene sonidos, los del launcher: al abrirlo, al moverte, al elegir y al volver, y al cambiar un ajuste
+- Vuelven los bordes 4:3: con 4:3 elegido, Ajustes (Pantalla) y los Ajustes rápidos del menú te dejan poner Grid verde o Grid blanco a los lados del juego, las paredes verdes y la sala blanca de la pantalla de título, con sus grids deslizándose. Con un borde, el juego mantiene su forma 4:3; con Ninguno llena la ventana, como hasta ahora. En 16:9 y en Personalizada no cambia nada
+- Contador de FPS: los FPS ya no salen en el título de la ventana, sino en pequeño en una esquina del juego, con los milisegundos por fotograma y una línea de los últimos fotogramas. Oculto o en cualquier esquina, en Ajustes (Pantalla) y en los Ajustes rápidos del menú
+- Créditos: Agradecimientos especiales a SimplyChris (la música del launcher) y a Ch3rrywolves (arte y envíos a SteamGridDB)
+- Arreglado: letras o el dibujo del mando que parpadeaban en el launcher (issue #6). Ahora el launcher dibuja con OpenGL en Linux y con Direct3D 11 en Windows
+- El launcher dibuja como máximo 60 fotogramas por segundo y le pide menos a tu PC
+
 # 0.2.5
 Las texturas de los mods desde el primer momento, un launcher que no estorba mientras carga un juego y los ajustes más ligeros para quien empieza.
 
@@ -225,6 +267,27 @@ Primera versión pública de SR-ZGS: Sonic Riders: Zero Gravity como recompilaci
 - Builds para Linux y, todavía experimental, para Windows
 
 [ja]
+# 0.3.0
+アーケード風の新しいランチャー：タイトル画面、新しい音楽とサウンド、すべてのページの作り直し、そしてコントローラーのすべての入力の変更。
+
+- タイトル画面：白い背景にSR-Sourceのロゴと「ボタンを押してください」。押すと、カメラがライダーたちのすぐ前から引いて、シーン全体が見えます。グリーンの壁と、上と下のグリッドが流れ続けます
+- ランチャーの新しい音楽：SimplyChrisの「SR: Source Launcher」。流れている間は、その名前が画面に表示されます
+- 新しいサウンド：タイトル画面でボタンを押したとき、ページを切り替えたとき、パッチノートやネットプレイを開いたとき、戻るとき、ゲームを起動するとき
+- プレイ：「起動」で、すぐ下で選んだゲームが始まります。選べるのはインストール済みのゲームです。Yでパッチノート、Xでネットプレイが開きます
+- ゲームを起動すると、壁がドアのように開き、カメラがロゴへ向かって進みます。そのあと、ロゴとバーが表示される読み込み画面になります
+- すべてのページは、シーンの上の暗いガラスに表示されます。ページは下のバーにあり（LB/RB、またはQ/E）、選んでいる行は行全体が光ります
+- 設定は行で並び、セレクターとスイッチで変えられます。2つのサブページ（LT/RT）に分かれています。下の帯に、選んでいる設定の内容が表示されます
+- 操作：コントローラーかキーボードが表示され、押したボタンが光ります。ゲームキューブのコントローラーのすべての入力を、コントローラーでもキーボードでも変えられます：ボタン、スティック、Cスティック、十字キー。行を選んで、新しいボタンを押してください
+- MODと拡張：左にMODの一覧、右に選んだMODの画像、内容、このバージョンの変更が、ランチャーの言語で表示されます
+- ネットプレイ：ロビーが新しくなりました。タイトル画面の白い背景にグリッドが流れ、NETPLAYの上にSR-Sourceのロゴ、スピードの線が表示されます。ロビーにチャットができました。ロビーは読み込み画面が消えてから表示されます
+- ゲーム内メニュー（M）：ランチャーと同じデザインで、レースゲームのポーズ画面のように作り直しました。左から暗いパネルが入り、選んだメニューはライムのバーの上に表示されます。その向こうにはゲームが見え、大きな「一時停止中」、タイトル画面のグリッド、スピードの線が流れます
+- ゲーム内メニューにサウンドがつきました。開くとき、カーソルを動かすとき、選ぶとき、戻るとき、設定を変えるときに、ランチャーと同じサウンドが流れます
+- 4:3の壁紙が戻ってきました：4:3を選ぶと、「画面」の設定とメニューのクイック設定で、ゲームの左右にグリーングリッドかホワイトグリッドを表示できます。タイトル画面のグリーンの壁と白い背景で、グリッドが流れます。壁紙を選ぶとゲームは4:3の形のまま、「なし」ではこれまでどおりウィンドウ全体に表示されます。16:9とカスタムでは何も変わりません
+- FPSカウンター：FPSはウィンドウのタイトルではなく、ゲームの画面のすみに表示されます。1フレームの時間（ms）と、これまでのフレームのグラフも出ます。「画面」の設定とメニューのクイック設定で、非表示か4つのすみから選べます
+- クレジット：スペシャルサンクスに、SimplyChris（ランチャーの音楽）とCh3rrywolves（アートワークとSteamGridDB）
+- 修正：ランチャーで文字やコントローラーの画像がちらつくことがありました（issue #6）。ランチャーの描画は、LinuxではOpenGL、WindowsではDirect3D 11になりました
+- ランチャーの描画は最大60 FPSになり、より軽く動くようになりました
+
 # 0.2.5
 MODのテクスチャが最初から表示され、初めての起動もより使いやすくなりました。
 

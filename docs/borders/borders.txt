@@ -1,0 +1,22 @@
+# The 4:3 borders: the pictures beside a 4:3 game, in the order the
+# launcher lists them. Written by tools/make_game_borders.py, which also
+# draws the pictures; the format is in
+# external/ModernGekko/tools/game_borders.hpp.
+
+[green-grid]
+name = Green grid
+name.es = Grid verde
+name.ja = グリーングリッド
+left = Green Grid.png 0 204 480 2364
+right = Green Grid.png 480 204 960 2364
+left_motion = up 0 479 200.0000 -0.058333
+right_motion = down 480 959 144.0000 0.058333
+
+[white-grid]
+name = White grid
+name.es = Grid blanco
+name.ja = ホワイトグリッド
+left = White Grid.png 0 204 480 2364
+right = White Grid.png 480 204 960 2364
+left_motion = up 0 479 200.0000 -0.058333
+right_motion = down 480 959 144.0000 0.058333

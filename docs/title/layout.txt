@@ -10,14 +10,16 @@ grid 29 11.3 -1490.7 -251.0 4073.7 -251.0 2444.7 232.0 138.3 232.0 move 1.6 colo
 grid 31 10.8 -2278.0 1559.8 4852.0 1559.8 2639.2 1352.0 -65.2 1352.0 move 1.6 colour 40 170 175 100 width 0.025 fade 1 0
 
 # The green panels: the left one's lines go up, the right one's down, without
-# stopping (a cell every 1.8 seconds; a negative number goes up).
-layer walls.png zoom 0.6
+# stopping (a cell every 1.8 seconds; a negative number goes up). On LAUNCH
+# they open toward the sides, like doors, with the racers.
+layer walls.png zoom 0.6 launch split
 grid 7 16 -557.2 -487.9 354.7 -147.7 588.3 1633.3 -1100.9 2618.0 move -1.8 colour 77 102 82 255 width 0.035 blend light
 grid 7 16 3059.2 -487.9 2147.3 -147.7 1913.7 1633.3 3602.9 2618.0 move 1.8 colour 77 102 82 255 width 0.035 blend light
 
-# The racers, floating a little on their gear.
-layer characters.png zoom 1 bob 0.3 3.4
-layer logo.png zoom 0.3 appear 0.6 1
+# The racers, floating a little on their gear. The logo: on LAUNCH it goes
+# down to the middle and the camera rushes at it; the loading screen shows it.
+layer characters.png zoom 1 bob 0.3 3.4 launch split
+layer logo.png zoom 0.3 appear 0.6 1 launch logo
 
 title logo-design.png
 sound press.wav
