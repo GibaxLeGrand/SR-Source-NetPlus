@@ -1,0 +1,98 @@
+From 7451a3a9d634d72ca4c51fe3d069e82a3c75d611 Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 16:44:18 +0100
+Subject: [PATCH] Runner: rollback test, the blocks that differ after replays
+ (SRNP_ROLLBACK_MARKS) and the pace
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/runtime/srnp_rollback.cpp | 48 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 48 insertions(+)
+
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+index 0f72aeb..60fafad 100644
+--- a/src/runtime/srnp_rollback.cpp
++++ b/src/runtime/srnp_rollback.cpp
+@@ -7,10 +7,12 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <cstdint>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <map>
+ #include <string>
+ #include <vector>
+ 
+@@ -101,6 +103,11 @@ struct State
+   int depth_turn = 0;
+   std::uint64_t rollbacks = 0, same = 0, different = 0, detailed = 0, compared_told = 0;
+   std::uint64_t game_different = 0, dol_only = 0, sound_only = 0, game_detailed = 0;
++  std::string marks_path = [] {
++    const char* v = std::getenv("SRNP_ROLLBACK_MARKS");
++    return std::string(v ? v : "");
++  }();
++  std::map<std::uint32_t, std::uint32_t> marks;  // block -> times it differed
+   std::size_t restored_places_seen = 0;
+ };
+ State s;
+@@ -247,6 +254,13 @@ bool Compare(std::size_t slot, std::uint64_t frame, int depth)
+     }
+     first += r.size;
+   }
++  // SRNP_ROLLBACK_MARKS=<file>: every block that ever differed after a replay, kept and written out now and
++  // then (the memory the game's frames do not decide alone: interrupts, threads, the hardware).
++  if (!s.marks_path.empty())
++    for (const Gap& g : gaps)
++      if (!g.cache)
++        for (std::uint32_t a = g.address; a < g.address + g.size; a += 32)
++          ++s.marks[a];
+   if (gaps.empty())
+     return true;
+   // What counts is the memory put back: the rest (only compared) is told apart. Of what is put back, the
+@@ -381,6 +395,40 @@ void RollbackTestOnFrame()
+       s.next = back;
+       ++s.rollbacks;
+     }
++    if (frame % 60 == 0)
++    {
++      // the pace: new frames per second of the host
++      static const auto t0 = std::chrono::steady_clock::now();
++      const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
++      std::fprintf(stderr, "[srnp rollback] new frame %llu at %.1f s (%.1f frames/s), %llu rollbacks\n",
++                   static_cast<unsigned long long>(frame), t, t > 0 ? static_cast<double>(frame) / t : 0.0,
++                   static_cast<unsigned long long>(s.rollbacks));
++    }
++    if (frame % 300 == 0 && !s.marks_path.empty())
++    {
++      // the blocks as intervals: start, end, the most times one of them differed
++      if (std::FILE* f = std::fopen(s.marks_path.c_str(), "w"))
++      {
++        std::uint32_t a0 = 0, a1 = 0, most = 0;
++        for (const auto& [a, n] : s.marks)
++        {
++          if (a1 != 0 && a == a1)
++          {
++            a1 += 32;
++            most = std::max(most, n);
++            continue;
++          }
++          if (a1 != 0)
++            std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
++          a0 = a;
++          a1 = a + 32;
++          most = n;
++        }
++        if (a1 != 0)
++          std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
++        std::fclose(f);
++      }
++    }
+     if (frame % 300 == 0)
+       std::fprintf(stderr,
+                    "[srnp rollback] frame %llu: %llu rollbacks, %llu the same, %llu with the game's memory different, "
+-- 
+2.34.1.windows.1
+

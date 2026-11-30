@@ -19,6 +19,7 @@ sed -i 's/^\[Interface\]$/[Interface]\nUsePanicHandlers = False/' "$RUN/userdir/
 sed -i "s/^\[Core\]\$/[Core]\nEmulationSpeed = ${VITESSE:-0.0}/" "$RUN/userdir/Config/Dolphin.ini"
 grep -q "^\[Core\]" "$RUN/userdir/Config/Dolphin.ini" || printf '[Core]\nEmulationSpeed = %s\n' "${VITESSE:-0.0}" >> "$RUN/userdir/Config/Dolphin.ini"
 (cd "$CHASSIS" && SRNP_ROLLBACK_TEST="${ROLLBACK:-1:1-12}" SRNP_ROLLBACK_RANGES="${RANGES:-}" \
+   SRNP_ROLLBACK_MARKS="$(w "$RUN/marques.tsv")" \
    SRNP_ROLLBACK_INPUT="${INPUT:-}" SRNP_ROLLBACK_WARMUP="${WARMUP:-120}" MODERNGEKKO_STATICRECOMP=1 \
    ./moderngekko-run.exe --game "$(w "$W/games/GXEE8P")" --user-dir "$(w "$RUN/userdir")" \
    --automation-dir "$(w "$RUN/auto")" --mute --no-mods --load-state "$(w "$ETAT")" \
@@ -26,9 +27,11 @@ grep -q "^\[Core\]" "$RUN/userdir/Config/Dolphin.ini" || printf '[Core]\nEmulati
 echo "$(date +%T) runner lancé ($RUN)"
 T0=$SECONDS
 photo() { printf 'command=screenshot\npath=%s\n' "$(w "$RUN/$1.png")" > "$RUN/auto/$1.tmp"; mv "$RUN/auto/$1.tmp" "$RUN/auto/commands/$1.txt"; }
+PHOTOS=" ${PHOTOS:-10 20 35} "
 while (( SECONDS - T0 < DUREE )); do
-  sleep 2
-  (( SECONDS - T0 == 30 || SECONDS - T0 == 31 )) && [[ ! -f "$RUN/auto/commands/t30.txt" && ! -f "$RUN/t30.png" ]] && photo t30
+  sleep 1
+  t=$((SECONDS - T0))
+  [[ "$PHOTOS" == *" $t "* && ! -f "$RUN/t$t.png" && ! -f "$RUN/auto/commands/t$t.txt" ]] && photo "t$t"
   if ! tasklist.exe | grep -qi moderngekko; then echo "!! le runner s'est arrêté"; break; fi
 done
 printf 'command=stop\n' > "$RUN/auto/commands/zz.txt"
