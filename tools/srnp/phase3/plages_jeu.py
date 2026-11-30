@@ -11,18 +11,42 @@ import sys
 sys.argv, argv = sys.argv[:1], sys.argv
 exec(open(__file__.replace('plages_jeu.py', 'sdk_signatures.py'), encoding='utf-8').read().split("\nif __name__")[0])
 
-SDK_CODE = (0x80009100, 0x8004F100)
+SDK_CODE = (int(__import__("os").environ.get("SDK_DEBUT", "0x80009100"), 16), 0x8004F100)
 DATA = (0x800E2F20, 0x8021B8C0)   # données et BSS du DOL
 SMALL = (0x8021B8C0, 0x8021CFA4)  # petites données (r13, r2)
 
 
+REL_DATA = (0x805BCE98, 0x806B5774)  # données et BSS du REL
+
+
 def main():
+    """argv : <DOL combiné> <sortie> [<rappels.tsv>] : avec les rappels (rappels.py), les données que touche
+    leur code sont aussi au système, dans le DOL comme dans les données et la BSS du REL."""
     full = Dol(argv[1])
     r13, r2 = 0x802238C0, 0x80224340
     sdk, game = set(), set()
     for s, e in functions(full):
         refs = data_refs(full, s, e, r13, r2)
         (sdk if SDK_CODE[0] <= s < SDK_CODE[1] else game).update(refs)
+    callback_data = set()
+    if len(argv) > 3:
+        for line in open(argv[3], encoding='utf-8'):
+            p = line.rstrip('\n').split('\t')
+            if p[0] == 'D':
+                callback_data.add(int(p[1], 16))
+    sdk |= callback_data
+    # Dans les données et la BSS du REL : les objets que touche le code des rappels, laissés au système.
+    rel_refs = sorted(v for v in (sdk | game) if REL_DATA[0] <= v < REL_DATA[1])
+    rel_keep = []
+    cur = REL_DATA[0]
+    for i, v in enumerate(rel_refs):
+        if v not in callback_data:
+            continue
+        end = rel_refs[i + 1] if i + 1 < len(rel_refs) else REL_DATA[1]
+        if v > cur:
+            rel_keep.append([cur, v])
+        cur = max(cur, end)
+    rel_keep.append([cur, 0x81800000])
     starts = sorted(v for v in (sdk | game) if DATA[0] <= v < SMALL[1])
     keep = []  # (début, fin) du jeu
     for i, v in enumerate(starts):
@@ -43,7 +67,8 @@ def main():
             merged[-1][1] = max(merged[-1][1], b)
         else:
             merged.append([a, b])
-    merged += [[0x8022CFC0, 0x803FBD00], [0x805BCE98, 0x81800000]]
+    merged += [[0x8022CFC0, 0x803FBD00]] + rel_keep
+    print('laissé au système dans le REL :', ' '.join(f'{a:08X}-{b:08X}' for (_, a), (b, _) in zip(rel_keep, rel_keep[1:])))
     text = ','.join(f'{a:08X}-{b:08X}' for a, b in merged)
     open(argv[2], 'w').write(text)
     dol_game = sum(b - a for a, b in merged if b <= SMALL[1])
