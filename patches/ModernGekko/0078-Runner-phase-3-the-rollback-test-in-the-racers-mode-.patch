@@ -1,0 +1,408 @@
+From 13a0d84e6b987193f48c7a26a367f36e0bb4f38a Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 18:55:47 +0100
+Subject: [PATCH] Runner: phase 3, the rollback test in the racers mode (the
+ relay's official inputs, DriveRacers' state, RacersHash)
+
+With SRNP_RELAY and SRNP_RACERS, SRNP_ROLLBACK_TEST keeps each new frame's official inputs, state,
+RacersHash and DriveRacers' own state (SaveRacersHost / RestoreRacersHost), rolls back and replays the
+frames with those inputs without the relay (ReplayRelayPads), then compares RacersHash and the memory.
+SRNP_COURSE_FRAMES: how long the "course" test input drives before the AI; SRNP_CK_LOG=1: the relay's
+checksums in the runner's log.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/runtime/srnp_racers.cpp   |  32 +++++++
+ src/runtime/srnp_racers.hpp   |  10 +++
+ src/runtime/srnp_relay.cpp    |  30 ++++++-
+ src/runtime/srnp_relay.hpp    |   3 +
+ src/runtime/srnp_rollback.cpp | 153 ++++++++++++++++++++++++++++------
+ src/runtime/srnp_rollback.hpp |  16 ++++
+ 6 files changed, 217 insertions(+), 27 deletions(-)
+
+diff --git a/src/runtime/srnp_racers.cpp b/src/runtime/srnp_racers.cpp
+index 63a7dc4..fe5f432 100644
+--- a/src/runtime/srnp_racers.cpp
++++ b/src/runtime/srnp_racers.cpp
+@@ -12,6 +12,7 @@
+ #include <map>
+ #include <string>
+ #include <string_view>
++#include <type_traits>
+ #include <utility>
+ 
+ #include "Core/HW/Memmap.h"
+@@ -2004,6 +2005,37 @@ bool DriveRacers(const std::vector<Pad>& pads, int camera_seat, int camera_seat2
+   return true;
+ }
+ 
++namespace
++{
++struct RacersHostBlob
++{
++  std::array<SeatState, 8> seats;
++  bool race;
++  std::uint64_t frames, first_crossed, all_crossed;
++};
++static_assert(sizeof(RacersHostBlob) <= sizeof(RacersHostState::bytes));
++static_assert(std::is_trivially_copyable_v<RacersHostBlob>);
++}  // namespace
++
++RacersHostState SaveRacersHost()
++{
++  const RacersHostBlob blob{s_seats, s_race, s_frames, s_first_crossed, s_all_crossed};
++  RacersHostState state;
++  std::memcpy(state.bytes.data(), &blob, sizeof(blob));
++  return state;
++}
++
++void RestoreRacersHost(const RacersHostState& state)
++{
++  RacersHostBlob blob;
++  std::memcpy(&blob, state.bytes.data(), sizeof(blob));
++  s_seats = blob.seats;
++  s_race = blob.race;
++  s_frames = blob.frames;
++  s_first_crossed = blob.first_crossed;
++  s_all_crossed = blob.all_crossed;
++}
++
+ std::uint64_t RacersHash()
+ {
+   const std::uint8_t* racers = Guest(kRacers, 8 * kRacerSize);
+diff --git a/src/runtime/srnp_racers.hpp b/src/runtime/srnp_racers.hpp
+index 7f800c0..56e8b82 100644
+--- a/src/runtime/srnp_racers.hpp
++++ b/src/runtime/srnp_racers.hpp
+@@ -73,6 +73,16 @@ bool GearAllowed(int gear, int character);
+ // FNV-1a 64 of the 8 racers, without the fields that follow the camera (measured on 2026-11-25).
+ std::uint64_t RacersHash();
+ 
++// Phase 3 (srnp_rollback.hpp): what DriveRacers keeps between frames (the seats, the frame count, the
++// finish's counters), copied with the game's memory and put back with it on a rollback, so that a replayed
++// frame's DriveRacers does what the first run's did. (Not the code patches: a rollback stays in the race.)
++struct RacersHostState
++{
++  alignas(8) std::array<std::uint8_t, 128> bytes{};
++};
++RacersHostState SaveRacersHost();
++void RestoreRacersHost(const RacersHostState& state);
++
+ // SRNP_PADCHECK=1: after each present, fills a copy of port 0's controller structure from the
+ // PADStatus the game used and compares it with the game's (counts in the runner's log).
+ void PadCheckOnFrame(std::uint64_t frame);
+diff --git a/src/runtime/srnp_relay.cpp b/src/runtime/srnp_relay.cpp
+index 7f506ec..fc4da99 100644
+--- a/src/runtime/srnp_relay.cpp
++++ b/src/runtime/srnp_relay.cpp
+@@ -336,6 +336,11 @@ Pad LocalInputOf(std::uint64_t frame, int seat)
+     // Racing test input: outside races, seat 0 presses Start for 5 frames every 120 (menus);
+     // in a race, forward with a steer that changes every 20 frames, A now and then; seat k drives
+     // for 600 + 300 k frames from the start of the race, then gives its racer to the AI for good.
++    // SRNP_COURSE_FRAMES=<n> (tests): n + 300 k frames instead (the level's intro takes ~600 of them).
++    static const long long drive = [] {
++      const char* v = std::getenv("SRNP_COURSE_FRAMES");
++      return v && *v ? std::atoll(v) : 600LL;
++    }();
+     const long long race = RaceFrame();
+     if (race < 0)
+     {
+@@ -343,7 +348,7 @@ Pad LocalInputOf(std::uint64_t frame, int seat)
+         pad[1] = 0x20;  // Start
+       return pad;
+     }
+-    if (race >= 600 + 300 * seat)
++    if (race >= drive + 300 * seat)
+     {
+       pad[0] = static_cast<std::uint8_t>(kSeatAI >> 8);
+       return pad;
+@@ -1051,9 +1056,16 @@ void SetPortPad(int port, const std::array<std::uint8_t, 8>& pad)
+   ApplyPad(port, pad);
+ }
+ 
++void ReplayRelayPads(const std::vector<Pad>& pads)
++{
++  const bool racing = DriveRacers(pads, s_relay.camera, s_relay.local.size() > 1 ? s_relay.local[1] : -1);
++  if (!pads.empty())
++    ApplyPad(0, racing ? Pad{} : pads[0]);
++}
++
+ void GameFrameHook(CPUState*)
+ {
+-  if (RollbackTestOn())  // phase 3's test: no relay (srnp_rollback.hpp)
++  if (RollbackTestOn() && !RelayConfigured())  // phase 3's test without a relay (srnp_rollback.hpp)
+   {
+     RollbackTestOnFrame();
+     return;
+@@ -1063,6 +1075,10 @@ void GameFrameHook(CPUState*)
+     IdleTestOnFrame();
+     return;
+   }
++  // With the relay: a replayed frame of the rollback test gets its inputs again, without the relay and
++  // without counting a frame (srnp_rollback.hpp).
++  if (RollbackTestOn() && RollbackRacersReplayHook())
++    return;
+   const std::uint64_t frame = s_game_frames.fetch_add(1, std::memory_order_relaxed) + 1;
+   AramDump(frame);
+   RelayStep(frame);
+@@ -1734,6 +1750,13 @@ void RelayStep(std::uint64_t frame)
+     for (const int seat : s_relay.local)
+       if (!SendLine("CK " + std::to_string(frame) + " " + std::to_string(seat) + " " + hash))
+         return Off("send failed");
++    // SRNP_CK_LOG=1 (tests): the checksums in the runner's log too (to compare two runs of one seat).
++    static const bool ck_log = [] {
++      const char* v = std::getenv("SRNP_CK_LOG");
++      return v && *v == '1';
++    }();
++    if (ck_log)
++      std::fprintf(stderr, "[srnp relay] CK %llu %s\n", static_cast<unsigned long long>(frame), hash);
+     // SRNP_CKDUMP=<dir>: the 8 racers at each checksum, to see what differs (racers mode).
+     static const char* dump_dir = std::getenv("SRNP_CKDUMP");
+     if (dump_dir && *dump_dir && s_relay.racers)
+@@ -1813,6 +1836,9 @@ void RelayStep(std::uint64_t frame)
+                                     s_relay.local.size() > 1 ? s_relay.local[1] : -1);
+     if (!pads.empty())
+       ApplyPad(0, racing ? Pad{} : pads[0]);
++    // Phase 3's test (srnp_rollback.hpp): the frame's inputs and state kept, maybe a rollback.
++    if (RollbackTestOn())
++      RollbackRacersAfterStep(next, pads, racing);
+   }
+   else
+     for (std::size_t port = 0; port < pads.size() && port < 4; ++port)
+diff --git a/src/runtime/srnp_relay.hpp b/src/runtime/srnp_relay.hpp
+index ba52e87..69cd41a 100644
+--- a/src/runtime/srnp_relay.hpp
++++ b/src/runtime/srnp_relay.hpp
+@@ -81,6 +81,9 @@ void GameFrameHook(CPUState* state);
+ // The emulated GameCube pad of a port (0-3) given an input (the relay's 8 bytes: buttons high, low, stick
+ // x, y, C-stick x, y, L, R), through Dolphin's input overrider.
+ void SetPortPad(int port, const std::array<std::uint8_t, 8>& pad);
++// Phase 3 (srnp_rollback.hpp): a frame's official inputs applied again, as the relay's step applies them in
++// the racers mode (DriveRacers, pad 0 neutral in races), without the relay.
++void ReplayRelayPads(const std::vector<std::array<std::uint8_t, 8>>& pads);
+ // The main loop's whole function, to run in the interpreter while the hook is in place: StaticRecomp's
+ // native code loops inside a function without going back to its dispatcher, where hooks are seen.
+ const char* GameFrameHookFallbackRange();
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+index 6b702e3..32e283b 100644
+--- a/src/runtime/srnp_rollback.cpp
++++ b/src/runtime/srnp_rollback.cpp
+@@ -335,6 +335,34 @@ bool Compare(std::size_t slot, std::uint64_t frame, int depth)
+   return restored_places == 0;
+ }
+ 
++// SRNP_ROLLBACK_MARKS: the blocks as intervals: start, end, the most times one of them differed.
++void WriteMarks()
++{
++  if (s.marks_path.empty())
++    return;
++  std::FILE* f = std::fopen(s.marks_path.c_str(), "w");
++  if (!f)
++    return;
++  std::uint32_t a0 = 0, a1 = 0, most = 0;
++  for (const auto& [a, n] : s.marks)
++  {
++    if (a1 != 0 && a == a1)
++    {
++      a1 += 4;
++      most = std::max(most, n);
++      continue;
++    }
++    if (a1 != 0)
++      std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
++    a0 = a;
++    a1 = a + 4;
++    most = n;
++  }
++  if (a1 != 0)
++    std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
++  std::fclose(f);
++}
++
+ std::uint64_t Mix(std::uint64_t x)
+ {
+   x ^= x >> 30;
+@@ -418,31 +446,8 @@ void RollbackTestOnFrame()
+                    static_cast<unsigned long long>(frame), t, t > 0 ? static_cast<double>(frame) / t : 0.0,
+                    static_cast<unsigned long long>(s.rollbacks));
+     }
+-    if (frame % 300 == 0 && !s.marks_path.empty())
+-    {
+-      // the blocks as intervals: start, end, the most times one of them differed
+-      if (std::FILE* f = std::fopen(s.marks_path.c_str(), "w"))
+-      {
+-        std::uint32_t a0 = 0, a1 = 0, most = 0;
+-        for (const auto& [a, n] : s.marks)
+-        {
+-          if (a1 != 0 && a == a1)
+-          {
+-            a1 += 4;
+-            most = std::max(most, n);
+-            continue;
+-          }
+-          if (a1 != 0)
+-            std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
+-          a0 = a;
+-          a1 = a + 4;
+-          most = n;
+-        }
+-        if (a1 != 0)
+-          std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
+-        std::fclose(f);
+-      }
+-    }
++    if (frame % 300 == 0)
++      WriteMarks();
+     if (frame % 300 == 0)
+       std::fprintf(stderr,
+                    "[srnp rollback] frame %llu: %llu rollbacks, %llu the same, %llu with the game's memory different, "
+@@ -455,6 +460,104 @@ void RollbackTestOnFrame()
+   ++s.next;
+ }
+ 
++// --- The rollback test in the racers mode (srnp_rollback.hpp: with a relay) ---
++namespace
++{
++struct Racers
++{
++  std::array<std::vector<Pad>, kSlots> pads;  // each frame's official inputs
++  std::array<std::uint64_t, kSlots> hash{};   // RacersHash after the inputs were applied, first run
++  std::array<RacersHostState, kSlots> host;   // DriveRacers' own state then
++  std::uint64_t newest = 0, racing_since = 0;
++  bool replaying = false;
++  std::uint64_t at = 0, target = 0;  // the replayed frame now running; the frame the replay comes back to
++  int depth = 0;
++  std::uint64_t rollbacks = 0, same = 0, hash_different = 0, memory_different = 0;
++};
++Racers rr;
++}  // namespace
++
++bool RollbackRacersReplayHook()
++{
++  if (!rr.replaying)
++    return false;
++  const std::uint64_t k = rr.at + 1;
++  const std::size_t slot = k % kSlots;
++  ReplayRelayPads(rr.pads[slot]);  // the frame's inputs again, as the relay's step gave them
++  rr.at = k;
++  if (k == rr.target)
++  {
++    rr.replaying = false;
++    const std::uint64_t h = RacersHash();
++    const bool hash_same = h == rr.hash[slot];
++    const bool memory_same = Compare(slot, k, rr.depth);
++    if (hash_same)
++      ++rr.same;
++    else
++    {
++      ++rr.hash_different;
++      if (rr.hash_different <= 8)
++        std::fprintf(stderr, "[srnp rollback] racers: frame %llu, depth %d: the racers' checksum differs (%016llx / %016llx)\n",
++                     static_cast<unsigned long long>(k), rr.depth, static_cast<unsigned long long>(rr.hash[slot]),
++                     static_cast<unsigned long long>(h));
++    }
++    if (!memory_same)
++      ++rr.memory_different;
++  }
++  return true;
++}
++
++void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads, bool racing)
++{
++  const Settings& c = Config();
++  if (!s.ready)
++  {
++    if (CurrentGame() != Game::Riders)
++      return;
++    Prepare();
++  }
++  if (frame == rr.newest)
++    return;
++  if (frame < rr.newest)
++    rr.racing_since = 0;  // the frames counted from 1 again (a new start): a new run of racing frames
++  rr.newest = frame;
++  const std::size_t slot = frame % kSlots;
++  rr.pads[slot] = pads;
++  rr.hash[slot] = RacersHash();
++  rr.host[slot] = SaveRacersHost();
++  Save(slot);
++  s.slot_frame[slot] = frame;
++  if (!racing)
++  {
++    rr.racing_since = 0;
++    return;
++  }
++  if (rr.racing_since == 0)
++    rr.racing_since = frame;
++  const int span = c.max_depth - c.min_depth + 1;
++  const int depth = c.min_depth + static_cast<int>(rr.rollbacks % static_cast<std::uint64_t>(span));
++  // (in the race for long enough that every replayed frame was a racing one with its inputs kept)
++  if (frame < rr.racing_since + c.warmup || frame % static_cast<std::uint64_t>(c.every) != 0)
++    return;
++  const std::uint64_t back = frame - static_cast<std::uint64_t>(depth);
++  Restore(back % kSlots);
++  RestoreRacersHost(rr.host[back % kSlots]);
++  rr.replaying = true;
++  rr.at = back;
++  rr.target = frame;
++  rr.depth = depth;
++  ++rr.rollbacks;
++  if (rr.rollbacks % 300 == 0)
++    WriteMarks();
++  if (rr.rollbacks % 300 == 0)
++    std::fprintf(stderr,
++                 "[srnp rollback] racers: frame %llu: %llu rollbacks, %llu with the racers' checksum the same, %llu "
++                 "different; memory put back different after %llu\n",
++                 static_cast<unsigned long long>(frame), static_cast<unsigned long long>(rr.rollbacks),
++                 static_cast<unsigned long long>(rr.same), static_cast<unsigned long long>(rr.hash_different),
++                 static_cast<unsigned long long>(rr.memory_different));
++}
++
+ // --- SRNP_IDLE_TEST (srnp_rollback.hpp) ---
+ namespace
+ {
+diff --git a/src/runtime/srnp_rollback.hpp b/src/runtime/srnp_rollback.hpp
+index cddafd7..43b57d2 100644
+--- a/src/runtime/srnp_rollback.hpp
++++ b/src/runtime/srnp_rollback.hpp
+@@ -10,6 +10,13 @@
+ // (Piconet's "audit"). The replayed frames are drawn too: this proves that putting the state back and
+ // playing again gives the same game, before making it cheap (docs/PHASE3.md in the notes).
+ //
++// With the relay in the racers mode (SRNP_RELAY, SRNP_RACERS: the netplay's own path of the inputs), the
++// same test on the official inputs: they are kept with each new frame's state and RacersHash (what the
++// lockstep's checksums count), with DriveRacers' own state, and applied again on the replayed frames
++// without the relay; at the end of a replay, RacersHash and the memory against the first run's.
++// (Measured on 2026-11-30, Metal City, a whole race: 5400 rollbacks, RacersHash always the same, the
++// relay's checksums those of a run without rollbacks; docs/PHASE3.md in the notes.)
++//
+ // SRNP_ROLLBACK_RANGES=<start>-<end>,... (hexadecimal, guest addresses): what is put back; by default the
+ // DOL's data and BSS and the memory from the end of the main thread's stack to the end of MEM1, less the
+ // REL's code, the GPU's FIFO and the shown XFB, and the locked cache. SRNP_ROLLBACK_WARMUP=<frames> (120):
+@@ -23,7 +30,9 @@
+ // frame's. SRNP_IDLE_MARKS=<file>: the blocks, written every 300 frames (as SRNP_ROLLBACK_MARKS).
+ #pragma once
+ 
++#include <array>
+ #include <cstdint>
++#include <vector>
+ 
+ #include "moderngekko/cpu_state.h"
+ 
+@@ -31,6 +40,13 @@ namespace srnp
+ {
+ // SRNP_ROLLBACK_TEST is set (and the frame hook is on for it).
+ bool RollbackTestOn();
++// With a relay in the racers mode (SRNP_RELAY, SRNP_RACERS): the same rollbacks on the real path of the
++// inputs. After the relay's step (the frame's official inputs applied by DriveRacers): the frame's inputs and
++// state kept, RacersHash kept, and the rollback (racing for SRNP_ROLLBACK_WARMUP frames first). At the frame
++// hook before the relay's step: true when it was a replayed frame's (its inputs applied again, no relay);
++// at the end of a replay, RacersHash and the memory against the first run's.
++bool RollbackRacersReplayHook();
++void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<std::array<std::uint8_t, 8>>& pads, bool racing);
+ // At the frame hook, instead of the relay's step.
+ void RollbackTestOnFrame();
+ // SRNP_IDLE_TEST is set; at the frame hook; the hook at the end of the wait (0 when off) and its code's
+-- 
+2.34.1.windows.1
+
