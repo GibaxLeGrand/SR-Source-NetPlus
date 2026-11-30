@@ -1,0 +1,603 @@
+From 841f2737273e0d8120f0cd9b83d8e67764135ae2 Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 20:36:50 +0100
+Subject: [PATCH] Runner: phase 3, the sound during the replays (a gate on the
+ game's calls to its sound)
+
+In the racers mode's rollback test, a replayed frame sent its sound commands to the sound engine
+once more (its state, at 0x801D5054, is not put back): effects twice or more, voices started again,
+new handles for the racers' engines. The game's calls to its sound (25 entry points: the sound
+library's queue of effects and its handles, CRI's ADXT) now branch to a gate in low memory
+(0x80001A00-0x80001E00, forced to the interpreter) that asks the host, interrupts off, whether to
+call the function or to give back the first run's value. In a frame run the first time, the calls
+of the game's thread and their values are kept; in a replayed frame, the same call (function and
+first argument) is not made again and returns the first run's r3 and f1. A call the first run did
+not make is made and counted. SRNP_ROLLBACK_SON=0 leaves the sound as it was.
+
+The gate goes in at the race's first frame: from the menus on, its functions running in the
+interpreter moved the emulated time on differently before the race's setup, which seeds rand()
+with OSGetTick() (0x804379F4), and the race was another one.
+
+Measured on Metal City, a whole race, 5700 rollbacks of 1 to 12 frames: the relay's checksums are
+those of a run without the gate nor rollbacks; 246149 calls not made again in the replays, 534
+made by a replay alone; the racers' sound handles differ after 4 rollbacks at most (34 without
+the gate).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/runtime/dolphin_runtime.cpp |   3 +
+ src/runtime/srnp_relay.cpp      |   7 +-
+ src/runtime/srnp_rollback.cpp   | 449 ++++++++++++++++++++++++++++++++
+ src/runtime/srnp_rollback.hpp   |  15 ++
+ 4 files changed, 472 insertions(+), 2 deletions(-)
+
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+index aafa7ad..add2454 100644
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -1348,6 +1348,9 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+   // SRNP_IDLE_TEST: the end of the wait (srnp_rollback.hpp).
+   if (const std::uint32_t at = srnp::IdleHookAddress())
+     impl->mods->AddHostHook(at, &srnp::IdleHook);
++  // SRNP_ROLLBACK_TEST in the racers mode: the sound's gate (srnp_rollback.hpp).
++  for (const std::uint32_t at : srnp::SoundGateHookAddresses())
++    impl->mods->AddHostHook(at, &srnp::SoundGateHook);
+   // The mods' hooks into the game's code. StaticRecomp asks them about every
+   // address it runs (a few percent of the CPU thread), so they are only
+   // installed when a mod is loaded (or the runtime hooks): without one,
+diff --git a/src/runtime/srnp_relay.cpp b/src/runtime/srnp_relay.cpp
+index fc4da99..ab49369 100644
+--- a/src/runtime/srnp_relay.cpp
++++ b/src/runtime/srnp_relay.cpp
+@@ -991,8 +991,11 @@ const char* GameFrameHookFallbackRange()
+   // 2026-11-26 by the calls it makes, those of the US loop; TE adds two).
+   if (CurrentGame() == Game::TE)
+     return "8027B7D8-8027B984";
+-  // (with the survey of srnp_rollback.hpp, its wait in low memory too: host hooks are seen there)
+-  return IdleTestOn() ? "805B80CC-805B82D8,80001900-80001A00" : "805B80CC-805B82D8";
++  // (with the survey of srnp_rollback.hpp, its wait in low memory too: host hooks are seen there; and the
++  // sound's gate of the rollback test)
++  static const std::string ranges = std::string("805B80CC-805B82D8") + (IdleTestOn() ? ",80001900-80001A00" : "") +
++                                    (*SoundGateFallbackRange() ? "," : "") + SoundGateFallbackRange();
++  return ranges.c_str();
+ }
+ 
+ std::uint32_t GameFrameHookAddress()
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+index 32e283b..3fbe5b3 100644
+--- a/src/runtime/srnp_rollback.cpp
++++ b/src/runtime/srnp_rollback.cpp
+@@ -460,6 +460,430 @@ void RollbackTestOnFrame()
+   ++s.next;
+ }
+ 
++// --- The sound during the replays (srnp_rollback.hpp) ---
++namespace
++{
++// Sonic Riders US: the game's calls to its sound. The sound library (its state at 0x801D5054, in the BSS that
++// is not put back): the effects go through a queue of commands (0x80089120 and its kin: 128 entries at
++// +0x4E0, read by the sound engine in the interrupts), the engines' and the objects' sounds through handles
++// (0x8008D78C gives one, 0x8008C214 starts it, 0x8008BC9C tests it, 0x8008BDB4 stops it). CRI's ADXT plays
++// the voices and the music. Every function here starts with a word that can run elsewhere (stwu, li, lwz
++// from r13...) and takes no argument on the stack (checked on 2026-11-30); none writes through a pointer it
++// is given (the getters, 0x80088BBC and 0x8008BC9C, only return a value).
++struct SoundEntry
++{
++  std::uint32_t address, first;
++  const char* name;
++};
++constexpr SoundEntry kSoundEntries[] = {
++    {0x80089120u, 0x9421FFF0u, "effect"},              // 356 calls in the REL: queues an effect
++    {0x80088D7Cu, 0x9421FFF0u, "effect 2"},            // 91, the same queue with more
++    {0x80088E9Cu, 0x9421FFE0u, "effect 3"},            // 58
++    {0x80088C70u, 0x9421FFE0u, "effect 4"},            // 19
++    {0x80088760u, 0x9421FFE0u, "effect 5"},            // 29
++    {0x80088FCCu, 0x9421FFE0u, "effect 6"},            // 3
++    {0x800853B0u, 0x9421FFF0u, "effect 7"},            // 24 (queues through 0x80089120)
++    {0x80087FD4u, 0x9421FFE0u, "sound 8"},             // 2
++    {0x8008812Cu, 0x9421FDE0u, "sound 9"},             // 5
++    {0x8008C524u, 0x9421FFE0u, "sound 10"},            // 26
++    {0x8008D9F8u, 0x2803000Fu, "sound 11"},            // 5
++    {0x8008E2FCu, 0x9421FFE0u, "sound 12"},            // 5
++    {0x80088BBCu, 0x5465063Eu, "sound getter"},        // 12, returns a value
++    {0x8008D78Cu, 0x9421FFF0u, "handle: new"},         // 74, returns the handle
++    {0x8008C214u, 0x9421FFF0u, "handle: start"},       // 74
++    {0x8008BBCCu, 0x9421FFE0u, "handle: set"},         // 1
++    {0x8008BB04u, 0x80AD8A18u, "handle: place"},       // 1, each frame (0x804B3E44)
++    {0x8008BC9Cu, 0x38000010u, "handle: test"},        // 12, returns a value
++    {0x8008BDB4u, 0x9421FFF0u, "handle: stop"},        // 39
++    {0x8009A600u, 0x9421FFC0u, "ADXT_StartAfs"},       // 86: the voices
++    {0x8009A564u, 0x9421FFF0u, "ADXT_StartFnameRange"},  // 52
++    {0x800999B0u, 0x9421FFF0u, "ADXT_Stop"},           // 21
++    {0x800991ACu, 0x9421FFF0u, "ADXT_SetOutVol"},      // 19
++    {0x80099970u, 0x9421FFF0u, "ADXT_GetStat"},        // 12, returns a value
++    {0x80098E00u, 0x9421FFC0u, "ADXT_Pause"},          // 24
++};
++constexpr std::size_t kSoundCount = std::size(kSoundEntries);
++
++// The gate, in free low memory (0x80001A00-0x80001E00, zero in races; forced to the interpreter, where the
++// host hooks are seen): each function's first word becomes a branch to its stub (li r12, its number; b the
++// gate), followed by its trampoline (the first word, then b to the second). The gate turns the interrupts
++// off, asks the host (a hook: the decision word), turns them back as they were, then either returns the
++// first run's value (r3, f1: a replayed frame's call that the first run made) or calls the function through
++// the trampoline, the host told again when it returns (a second hook: the value it gave). The interrupts
++// stay off between the host's answer and its reading, so that no other call (an interrupt's) changes it.
++constexpr std::uint32_t kGate = 0x80001A00u, kGateDecision = kGate, kGateR3 = kGate + 4u, kGateF1 = kGate + 8u;
++constexpr std::uint32_t kGateCode = kGate + 0x10u, kGateAsk = kGateCode + 0x0Cu, kGateBack = kGateCode + 0x40u;
++constexpr std::uint32_t kGateStubs = kGate + 0x60u, kGateEnd = 0x80001E00u;
++static_assert(kGateStubs + 16u * kSoundCount <= kGateEnd);
++
++std::uint32_t ReadGuest32(std::uint32_t address)
++{
++  const std::uint8_t* p = Core::System::GetInstance().GetMemory().GetRAM() + (address - 0x80000000u);
++  return (std::uint32_t{p[0]} << 24) | (std::uint32_t{p[1]} << 16) | (std::uint32_t{p[2]} << 8) | p[3];
++}
++void WriteGuest32(std::uint32_t address, std::uint32_t word)
++{
++  std::uint8_t* p = Core::System::GetInstance().GetMemory().GetRAM() + (address - 0x80000000u);
++  p[0] = static_cast<std::uint8_t>(word >> 24);
++  p[1] = static_cast<std::uint8_t>(word >> 16);
++  p[2] = static_cast<std::uint8_t>(word >> 8);
++  p[3] = static_cast<std::uint8_t>(word);
++}
++
++// One call the game made at a frame (outside another of these calls): the function, its arguments, its value.
++struct SoundCall
++{
++  std::uint32_t entry = 0;
++  std::array<std::uint32_t, 4> args{};  // r3-r6
++  double f1_in = 0.0;
++  std::uint32_t r3 = 0;
++  double f1 = 0.0;
++};
++struct SoundFrame
++{
++  std::uint64_t frame = 0;
++  std::vector<SoundCall> calls;
++};
++enum class SoundMode
++{
++  Off,     // not installed, or outside the racers' frames
++  Record,  // a frame run the first time: the calls made, their values kept
++  Replay,  // a replayed frame: the calls the first run made are not made again, their values given back
++};
++struct Pending
++{
++  SoundCall call;
++  std::uint32_t sp = 0;
++  bool kept = false;  // a call of the frame (not inside another)
++};
++struct SoundGate
++{
++  bool tried = false, installed = false;
++  std::uint32_t main_thread = 0;
++  SoundMode mode = SoundMode::Off;
++  std::array<SoundFrame, kSlots> frames;
++  std::uint64_t frame = 0;
++  std::vector<bool> used;            // replay: the first run's calls found again
++  std::vector<SoundCall> again;      // replay: the frame's calls as they go now
++  std::vector<Pending> pending;      // calls of the main thread under way
++  std::uint64_t recorded = 0, skipped = 0, called_again = 0, not_again = 0, other_args = 0, no_record = 0;
++  std::uint64_t reordered = 0, outside = 0, interrupts_off = 0, left_pending = 0;
++  std::array<std::uint64_t, kSoundCount> recorded_by{}, skipped_by{}, called_again_by{}, not_again_by{}, outside_by{};
++  int told = 0, outside_told = 0;
++};
++SoundGate sg;
++
++bool SoundGateWanted()
++{
++  static const bool wanted = [] {
++    const auto set = [](const char* name) {
++      const char* v = std::getenv(name);
++      return v && *v && *v != '0';
++    };
++    const char* off = std::getenv("SRNP_ROLLBACK_SON");
++    return Config().on && set("SRNP_RELAY") && set("SRNP_RACERS") && !(off && *off == '0');
++  }();
++  return wanted;
++}
++
++void InstallSoundGate()
++{
++  sg.installed = false;
++  if (CurrentGame() != Game::Riders)
++  {
++    std::fprintf(stderr, "[srnp rollback] sound: Sonic Riders US only for now, the sound plays in the replays\n");
++    return;
++  }
++  for (const SoundEntry& e : kSoundEntries)
++    if (ReadGuest32(e.address) != e.first)
++    {
++      std::fprintf(stderr, "[srnp rollback] sound: 0x%08X (%s) holds %08X, not %08X: no gate\n", e.address, e.name,
++                   ReadGuest32(e.address), e.first);
++      return;
++    }
++  const std::uint32_t code[] = {
++      0x7C0000A6u,  // mfmsr r0
++      0x540B045Eu,  // rlwinm r11, r0, 0, 17, 15 (EE off)
++      0x7D600124u,  // mtmsr r11
++      0x3D608000u,  // the hook: lis r11, 0x8000
++      0x818B0000u | (kGateDecision & 0xFFFFu),  // lwz r12, decision(r11)
++      0x7C000124u,  // mtmsr r0
++      0x2C0C0000u,  // cmpwi r12, 0
++      0x40820010u,  // bne call
++      0x806B0000u | (kGateR3 & 0xFFFFu),  // lwz r3, value(r11)
++      0xC82B0000u | (kGateF1 & 0xFFFFu),  // lfd f1, value(r11)
++      0x4E800020u,  // blr
++      0x7C0802A6u,  // call: mflr r0
++      0x90010004u,  // stw r0, 4(r1)
++      0x9421FFF0u,  // stwu r1, -16(r1)
++      0x7D8903A6u,  // mtctr r12 (the trampoline)
++      0x4E800421u,  // bctrl
++      0x80010014u,  // the hook: lwz r0, 20(r1)
++      0x38210010u,  // addi r1, r1, 16
++      0x7C0803A6u,  // mtlr r0
++      0x4E800020u,  // blr
++  };
++  static_assert(kGateCode + 4u * std::size(code) <= kGateStubs);
++  static_assert(kGateAsk == kGateCode + 4u * 3u && kGateBack == kGateCode + 4u * 16u);
++  for (std::uint32_t a = kGate; a < kGateEnd; a += 4)
++    WriteGuest32(a, 0);
++  for (std::size_t i = 0; i < std::size(code); ++i)
++    WriteGuest32(kGateCode + 4u * static_cast<std::uint32_t>(i), code[i]);
++  auto& jit = Core::System::GetInstance().GetJitInterface();
++  for (std::size_t i = 0; i < kSoundCount; ++i)
++  {
++    const SoundEntry& e = kSoundEntries[i];
++    const std::uint32_t stub = kGateStubs + 16u * static_cast<std::uint32_t>(i);
++    WriteGuest32(stub, 0x39800000u | static_cast<std::uint32_t>(i));                       // li r12, i
++    WriteGuest32(stub + 4u, 0x48000000u | ((kGateCode - (stub + 4u)) & 0x03FFFFFCu));      // b the gate
++    WriteGuest32(stub + 8u, e.first);                                                       // the first word
++    WriteGuest32(stub + 12u, 0x48000000u | ((e.address + 4u - (stub + 12u)) & 0x03FFFFFCu));  // b the second
++  }
++  jit.InvalidateICache(kGate, kGateEnd - kGate, true);
++  for (std::size_t i = 0; i < kSoundCount; ++i)
++  {
++    const SoundEntry& e = kSoundEntries[i];
++    const std::uint32_t stub = kGateStubs + 16u * static_cast<std::uint32_t>(i);
++    WriteGuest32(e.address, 0x48000000u | ((stub - e.address) & 0x03FFFFFCu));  // b the stub
++    jit.InvalidateICache(e.address, 4, true);
++  }
++  sg.main_thread = ReadGuest32(0x800000E4u);  // (at the loop's head: the game's thread)
++  sg.installed = true;
++  std::fprintf(stderr,
++               "[srnp rollback] sound: %zu functions of the sound gated (the main thread 0x%08X): in a replayed "
++               "frame, the first run's calls give back their values without sounding again\n",
++               kSoundCount, sg.main_thread);
++}
++
++// A frame begins at the loop's head: the one that ends is closed (a replayed frame's calls as they went now
++// take the place of the first run's), the new one recorded or replayed.
++void SoundFrameBegin(std::uint64_t frame, bool replay)
++{
++  if (!sg.installed)
++    return;
++  if (!sg.pending.empty())
++  {
++    sg.left_pending += sg.pending.size();
++    sg.pending.clear();
++  }
++  if (sg.mode == SoundMode::Replay)
++  {
++    SoundFrame& old = sg.frames[sg.frame % kSlots];
++    if (old.frame == sg.frame)
++    {
++      std::size_t n = 0;
++      std::string which;
++      for (std::size_t j = 0; j < old.calls.size(); ++j)
++        if (!sg.used[j])
++        {
++          ++n;
++          ++sg.not_again_by[old.calls[j].entry];
++          if (n <= 4)
++            which += std::string(n > 1 ? ", " : "") + kSoundEntries[old.calls[j].entry].name;
++        }
++      sg.not_again += n;
++      if (n != 0 && sg.told < 24)
++      {
++        ++sg.told;
++        std::fprintf(stderr, "[srnp rollback] sound: frame %llu replayed: %zu of the first run's calls not made again (%s)\n",
++                     static_cast<unsigned long long>(sg.frame), n, which.c_str());
++      }
++    }
++    old.frame = sg.frame;
++    old.calls = std::move(sg.again);
++    sg.again.clear();
++  }
++  sg.frame = frame;
++  SoundFrame& f = sg.frames[frame % kSlots];
++  if (replay)
++  {
++    sg.mode = SoundMode::Replay;
++    if (f.frame != frame)
++    {
++      ++sg.no_record;
++      f.frame = frame;
++      f.calls.clear();
++    }
++    sg.used.assign(f.calls.size(), false);
++  }
++  else
++  {
++    sg.mode = SoundMode::Record;
++    f.frame = frame;
++    f.calls.clear();
++  }
++}
++
++void SoundAsk(CPUState* st)
++{
++  const std::uint32_t i = st->gpr[12];
++  if (i >= kSoundCount)
++  {
++    WriteGuest32(kGateDecision, kGateStubs + 8u);  // (not ours: cannot happen) the first one's trampoline
++    return;
++  }
++  const std::uint32_t trampoline = kGateStubs + 16u * i + 8u;
++  // The game's thread, outside an interrupt (whose callbacks run with a context of their own)
++  const bool main = sg.main_thread != 0 && ReadGuest32(0x800000E4u) == sg.main_thread &&
++                    ReadGuest32(0x800000D4u) == sg.main_thread;
++  if (sg.mode == SoundMode::Off || !main)
++  {
++    if (sg.mode != SoundMode::Off)
++    {
++      ++sg.outside;
++      ++sg.outside_by[i];
++      if (sg.outside_told < 12)
++      {
++        ++sg.outside_told;
++        std::fprintf(stderr,
++                     "[srnp rollback] sound: frame %llu: %s outside the game's thread (thread 0x%08X, context 0x%08X, "
++                     "called from 0x%08X, msr %08X)\n",
++                     static_cast<unsigned long long>(sg.frame), kSoundEntries[i].name, ReadGuest32(0x800000E4u),
++                     ReadGuest32(0x800000D4u), st->lr, st->gpr[0]);
++      }
++    }
++    WriteGuest32(kGateDecision, trampoline);
++    return;
++  }
++  if ((st->gpr[0] & 0x8000u) == 0)
++    ++sg.interrupts_off;
++  SoundCall call;
++  call.entry = i;
++  call.args = {st->gpr[3], st->gpr[4], st->gpr[5], st->gpr[6]};
++  call.f1_in = st->fpr[1];
++  const bool inside = !sg.pending.empty();
++  if (sg.mode == SoundMode::Replay && !inside)
++  {
++    // The first run's call of the same function on the same first argument (the effect, the channel, the
++    // handle), the earliest not yet found: the frame's tasks may call in another order (counted).
++    const SoundFrame& f = sg.frames[sg.frame % kSlots];
++    std::size_t j = 0, first_unused = f.calls.size();
++    for (; j < f.calls.size(); ++j)
++    {
++      if (sg.used[j])
++        continue;
++      if (first_unused == f.calls.size())
++        first_unused = j;
++      if (f.calls[j].entry == i && f.calls[j].args[0] == call.args[0])
++        break;
++    }
++    if (j < f.calls.size())
++    {
++      if (j != first_unused)
++        ++sg.reordered;
++      sg.used[j] = true;
++      const SoundCall& first = f.calls[j];
++      if (first.args != call.args)
++      {
++        ++sg.other_args;
++        if (sg.told < 24)
++        {
++          ++sg.told;
++          std::fprintf(stderr,
++                       "[srnp rollback] sound: frame %llu replayed: %s with other arguments (%08X %08X %08X %08X / "
++                       "first run %08X %08X %08X %08X)\n",
++                       static_cast<unsigned long long>(sg.frame), kSoundEntries[i].name, call.args[0], call.args[1],
++                       call.args[2], call.args[3], first.args[0], first.args[1], first.args[2], first.args[3]);
++        }
++      }
++      sg.again.push_back(first);
++      ++sg.skipped;
++      ++sg.skipped_by[i];
++      WriteGuest32(kGateDecision, 0);
++      WriteGuest32(kGateR3, first.r3);
++      std::uint64_t bits;
++      std::memcpy(&bits, &first.f1, 8);
++      WriteGuest32(kGateF1, static_cast<std::uint32_t>(bits >> 32));
++      WriteGuest32(kGateF1 + 4u, static_cast<std::uint32_t>(bits));
++      return;
++    }
++    ++sg.called_again;
++    ++sg.called_again_by[i];
++    if (sg.told < 24)
++    {
++      ++sg.told;
++      std::fprintf(stderr,
++                   "[srnp rollback] sound: frame %llu replayed: %s (%08X %08X %08X %08X) not made by the first run: it "
++                   "sounds\n",
++                   static_cast<unsigned long long>(sg.frame), kSoundEntries[i].name, call.args[0], call.args[1],
++                   call.args[2], call.args[3]);
++    }
++  }
++  sg.pending.push_back({call, st->gpr[1], !inside});
++  WriteGuest32(kGateDecision, trampoline);
++}
++
++void SoundBack(CPUState* st)
++{
++  // (r1 is 16 below what it was at the call: the gate's frame)
++  if (sg.pending.empty() || sg.pending.back().sp != st->gpr[1] + 16u)
++    return;
++  Pending p = sg.pending.back();
++  sg.pending.pop_back();
++  if (!p.kept)
++    return;
++  p.call.r3 = st->gpr[3];
++  p.call.f1 = st->fpr[1];
++  if (sg.mode == SoundMode::Record)
++  {
++    sg.frames[sg.frame % kSlots].calls.push_back(p.call);
++    ++sg.recorded;
++    ++sg.recorded_by[p.call.entry];
++  }
++  else if (sg.mode == SoundMode::Replay)
++    sg.again.push_back(p.call);
++}
++
++void SoundReport()
++{
++  if (!sg.installed)
++    return;
++  std::fprintf(stderr,
++               "[srnp rollback] sound: %llu calls recorded, %llu not made again in the replays (%llu in another "
++               "order, %llu with other arguments); %llu made by a replay alone, %llu of the first run's not made "
++               "again, %llu frames without a record; %llu outside the game's thread, %llu with the interrupts off, "
++               "%llu left under way\n",
++               static_cast<unsigned long long>(sg.recorded), static_cast<unsigned long long>(sg.skipped),
++               static_cast<unsigned long long>(sg.reordered), static_cast<unsigned long long>(sg.other_args),
++               static_cast<unsigned long long>(sg.called_again), static_cast<unsigned long long>(sg.not_again),
++               static_cast<unsigned long long>(sg.no_record), static_cast<unsigned long long>(sg.outside),
++               static_cast<unsigned long long>(sg.interrupts_off), static_cast<unsigned long long>(sg.left_pending));
++  std::string by;
++  for (std::size_t i = 0; i < kSoundCount; ++i)
++    if (sg.recorded_by[i] || sg.skipped_by[i] || sg.called_again_by[i] || sg.not_again_by[i] || sg.outside_by[i])
++      by += std::string(by.empty() ? "" : ", ") + kSoundEntries[i].name + " " + std::to_string(sg.recorded_by[i]) +
++            "/" + std::to_string(sg.skipped_by[i]) + "/" + std::to_string(sg.called_again_by[i]) + "/" +
++            std::to_string(sg.not_again_by[i]) + "/" + std::to_string(sg.outside_by[i]);
++  std::fprintf(stderr,
++               "[srnp rollback] sound: by function (recorded / not made again / made by a replay alone / the first "
++               "run's not made again / outside the game's thread): %s\n",
++               by.c_str());
++}
++}  // namespace
++
++std::vector<std::uint32_t> SoundGateHookAddresses()
++{
++  if (!SoundGateWanted())
++    return {};
++  return {kGateAsk, kGateBack};
++}
++
++const char* SoundGateFallbackRange()
++{
++  return SoundGateWanted() ? "80001A00-80001E00" : "";
++}
++
++void SoundGateHook(CPUState* state)
++{
++  if (!sg.installed || !state)
++    return;
++  const std::uint32_t pc = state->pc | 0x80000000u;  // (the core may give it without the 0x8)
++  if (pc == kGateAsk)
++    SoundAsk(state);
++  else if (pc == kGateBack)
++    SoundBack(state);
++}
++
+ // --- The rollback test in the racers mode (srnp_rollback.hpp: with a relay) ---
+ namespace
+ {
+@@ -485,6 +909,7 @@ bool RollbackRacersReplayHook()
+   const std::size_t slot = k % kSlots;
+   ReplayRelayPads(rr.pads[slot]);  // the frame's inputs again, as the relay's step gave them
+   rr.at = k;
++  SoundFrameBegin(k, k != rr.target);  // (the frame the replay comes back to runs now for the first time)
+   if (k == rr.target)
+   {
+     rr.replaying = false;
+@@ -516,10 +941,26 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+       return;
+     Prepare();
+   }
++  // The gate from the race's first frame on (SRNP_ROLLBACK_SON=0: none, the sound plays in the replays). Not
++  // before: its functions run in the interpreter, which moves the emulated time on differently, and the race's
++  // setup seeds rand() with the time (0x804379F4: srand(OSGetTick())); a gate from the menus on gave another
++  // race than a run without it (measured on 2026-11-30: the same race with or without rollbacks, but not the
++  // one without the gate). The rollbacks come later (SRNP_ROLLBACK_WARMUP).
++  if (racing && !sg.tried && SoundGateWanted())
++  {
++    sg.tried = true;
++    InstallSoundGate();
++  }
++  if (rr.rollbacks == 0 && frame % 1200 == 0)
++    SoundReport();  // (without rollbacks yet: the calls recorded)
+   if (frame == rr.newest)
+     return;
+   if (frame < rr.newest)
++  {
+     rr.racing_since = 0;  // the frames counted from 1 again (a new start): a new run of racing frames
++    for (SoundFrame& f : sg.frames)
++      f = SoundFrame{~std::uint64_t{0}, {}};
++  }
+   rr.newest = frame;
+   const std::size_t slot = frame % kSlots;
+   rr.pads[slot] = pads;
+@@ -530,6 +971,7 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+   if (!racing)
+   {
+     rr.racing_since = 0;
++    SoundFrameBegin(frame, false);
+     return;
+   }
+   if (rr.racing_since == 0)
+@@ -538,10 +980,14 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+   const int depth = c.min_depth + static_cast<int>(rr.rollbacks % static_cast<std::uint64_t>(span));
+   // (in the race for long enough that every replayed frame was a racing one with its inputs kept)
+   if (frame < rr.racing_since + c.warmup || frame % static_cast<std::uint64_t>(c.every) != 0)
++  {
++    SoundFrameBegin(frame, false);
+     return;
++  }
+   const std::uint64_t back = frame - static_cast<std::uint64_t>(depth);
+   Restore(back % kSlots);
+   RestoreRacersHost(rr.host[back % kSlots]);
++  SoundFrameBegin(back, true);
+   rr.replaying = true;
+   rr.at = back;
+   rr.target = frame;
+@@ -550,12 +996,15 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+   if (rr.rollbacks % 300 == 0)
+     WriteMarks();
+   if (rr.rollbacks % 300 == 0)
++  {
+     std::fprintf(stderr,
+                  "[srnp rollback] racers: frame %llu: %llu rollbacks, %llu with the racers' checksum the same, %llu "
+                  "different; memory put back different after %llu\n",
+                  static_cast<unsigned long long>(frame), static_cast<unsigned long long>(rr.rollbacks),
+                  static_cast<unsigned long long>(rr.same), static_cast<unsigned long long>(rr.hash_different),
+                  static_cast<unsigned long long>(rr.memory_different));
++    SoundReport();
++  }
+ }
+ 
+ // --- SRNP_IDLE_TEST (srnp_rollback.hpp) ---
+diff --git a/src/runtime/srnp_rollback.hpp b/src/runtime/srnp_rollback.hpp
+index 43b57d2..f0c92df 100644
+--- a/src/runtime/srnp_rollback.hpp
++++ b/src/runtime/srnp_rollback.hpp
+@@ -47,6 +47,21 @@ bool RollbackTestOn();
+ // at the end of a replay, RacersHash and the memory against the first run's.
+ bool RollbackRacersReplayHook();
+ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<std::array<std::uint8_t, 8>>& pads, bool racing);
++// The sound during the replays (the racers mode; SRNP_ROLLBACK_SON=0: off). A replayed frame must not sound
++// again: the game's calls to its sound (the sound library's effects and handles, CRI's ADXT) go through a
++// gate in low memory. In a frame run the first time, the calls of the game's thread (not those of the
++// interrupts) and the values they return are kept; in a replayed frame, the same calls, in the same order,
++// are not made and give back the first run's values (a handle, a state), so that the sound's own state,
++// which is not put back, sees each call once and the game's memory gets the same values. A call the first
++// run did not make is made (it sounds); the counts are in the log. The gate is put in at the race's first
++// frame: its functions run in the interpreter, and the race's setup seeds rand() with the emulated time.
++// (Measured on 2026-11-30, Metal City, a whole race, 5700 rollbacks: the relay's checksums those of a run
++// without the gate nor rollbacks; 246149 calls not made again in the replays, 534 made by a replay alone;
++// the racers' sound handles different after 4 rollbacks at most, 34 without the gate.) The gate's two host
++// hooks (none when off) and its range for the forced fallback (where host hooks are seen).
++std::vector<std::uint32_t> SoundGateHookAddresses();
++const char* SoundGateFallbackRange();
++void SoundGateHook(CPUState* state);
+ // At the frame hook, instead of the relay's step.
+ void RollbackTestOnFrame();
+ // SRNP_IDLE_TEST is set; at the frame hook; the hook at the end of the wait (0 when off) and its code's
+-- 
+2.34.1.windows.1
+
