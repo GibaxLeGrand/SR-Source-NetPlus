@@ -1,0 +1,12 @@
+# The people Credits thanks (SPECIAL THANKS), one a line:
+#   name | what they did
+# Credits shows what they did, then the name: "Launcher Music   SimplyChris".
+# What they did can follow in Spanish and Japanese too, each after its own
+# "|" (the launcher shows the one of its language, English without it):
+#   name | in English | en español | 日本語で
+# The Japanese only with characters the launcher's Japanese font has
+# (ModernGekko's tools/launcher_cjk_font.inc); with one it lacks, the
+# English shows instead.
+# Lines starting with # are left out.
+SimplyChris | Launcher Music | Música del launcher | ランチャーの音楽
+Ch3rrywolves | Artwork & submissions to SteamGridDB | Arte y envíos a SteamGridDB | アートワークとSteamGridDB

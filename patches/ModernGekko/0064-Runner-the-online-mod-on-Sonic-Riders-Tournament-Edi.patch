@@ -1,4 +1,4 @@
-From b28adff54923825eeda96ee52e5c38042d71d257 Mon Sep 17 00:00:00 2001
+From e9ba625a0f24b1c6920267ef091387b885268912 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 13:07:09 +0100
 Subject: [PATCH] Runner: the online mod on Sonic Riders Tournament Edition
@@ -41,10 +41,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 src/runtime/srnp_game_te.inc
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index fe0b45c..307288d 100644
+index aac82be..26ce2bb 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -440,6 +440,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+@@ -464,6 +464,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
          src/runtime/srnp_labels.cpp
          src/runtime/srnp_waiting_screen.cpp
          src/runtime/srnp_game_textures.cpp
@@ -53,7 +53,7 @@ index fe0b45c..307288d 100644
          vendor/dolphin/Source/Core/DolphinNoGUI/Platform.cpp
          vendor/dolphin/Source/Core/DolphinNoGUI/PlatformHeadless.cpp
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 8dfefe3..11a6cf8 100644
+index c48925c..2a3084d 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
 @@ -14,6 +14,7 @@
@@ -64,7 +64,7 @@ index 8dfefe3..11a6cf8 100644
  #include "srnp_game_textures.hpp"
  #include "srnp_labels.hpp"
  #include "srnp_racers.hpp"
-@@ -1101,6 +1102,8 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1115,6 +1116,8 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
        "ModernGekko - " + impl->metadata.game_name + " [" +
        impl->metadata.disc_id + "]");
    impl->mods = std::make_unique<ModManager>();
@@ -73,7 +73,7 @@ index 8dfefe3..11a6cf8 100644
    // SR-Source Net Plus: the game's own pictures for the runner's screens (srnp_game_textures.hpp).
    srnp::SetGameRoot(impl->config.game_root);
    srnp::SetModDirectories(impl->config.mod_directories);
-@@ -1316,7 +1319,7 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1331,7 +1334,7 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
      std::string ranges =
          env ? env : Config::Get(Config::MAIN_STATICRECOMP_FALLBACK_RANGES);
      ranges += std::string(ranges.empty() ? "" : ",") +

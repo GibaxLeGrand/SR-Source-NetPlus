@@ -1,4 +1,4 @@
-From 27699e25b887dd7e7fbc2c53c990a8b4e4e71086 Mon Sep 17 00:00:00 2001
+From 63085450ea1af23f71bbf4fe86976853de0f517a Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 09:40:07 +0100
 Subject: [PATCH] Runner: seats drive Sonic Riders' 8 racers (phase 2
@@ -33,10 +33,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 src/runtime/srnp_racers.hpp
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 51a3f90..d75c43a 100644
+index e9efb0c..3f70a7a 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -436,6 +436,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+@@ -460,6 +460,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
          src/runtime/mod_sounds.cpp
          src/runtime/mod_hud.cpp
          src/runtime/srnp_relay.cpp

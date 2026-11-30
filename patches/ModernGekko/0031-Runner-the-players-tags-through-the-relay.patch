@@ -1,7 +1,7 @@
-From b5912e9deeb3a291e348fc779cb78a2d03a97e68 Mon Sep 17 00:00:00 2001
+From 676379c63a5810cd26aeceaa0c5d98d93d659263 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 19:11:13 +0100
-Subject: [PATCH 31/32] Runner: the players' tags through the relay
+Subject: [PATCH] Runner: the players' tags through the relay
 
 Each runner announces its seats' tags after HELLO (TAG <seat> <tag>: SRNP_TAG for its first seat, else
 SRNP_TAGS' entry); the relay keeps them and sends TAGS <tag 0>,<tag 1>,... to every connection at each

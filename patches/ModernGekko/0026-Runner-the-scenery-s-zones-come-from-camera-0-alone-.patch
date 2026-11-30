@@ -1,4 +1,4 @@
-From 2964ee869a17e7728da1b9495c2569aaadaea268 Mon Sep 17 00:00:00 2001
+From f62e9be9fc186bde9933b1c044c4e3e48d23e786 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 18:04:27 +0100
 Subject: [PATCH] Runner: the scenery's zones come from camera 0 alone (the

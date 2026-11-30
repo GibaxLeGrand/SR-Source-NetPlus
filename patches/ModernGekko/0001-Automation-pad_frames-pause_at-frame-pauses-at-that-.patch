@@ -1,8 +1,8 @@
-From 3173c6ccd527d621b45e7a8b25a868d19930eb2e Mon Sep 17 00:00:00 2001
+From b7ff935155f393c49f85ad3b8f91b9c1e85e899e Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 02:22:10 +0100
-Subject: [PATCH 1/2] Automation: pad_frames pause_at=<frame> pauses at that
- exact frame
+Subject: [PATCH] Automation: pad_frames pause_at=<frame> pauses at that exact
+ frame
 
 SR-Source Net Plus, phase 0. pad_frames counts frames on the automation
 thread, which reads the presenter's frame counter every millisecond; a
@@ -25,7 +25,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 43 insertions(+)
 
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 83d279a..4a0c364 100644
+index 4494084..1b08453 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
 @@ -12,6 +12,7 @@
@@ -36,7 +36,7 @@ index 83d279a..4a0c364 100644
  #include "Core/HW/GBACore.h"
  #include "Core/HW/GCPad.h"
  #include "Core/HW/Memmap.h"
-@@ -480,6 +481,8 @@ struct RuntimeAutomationState
+@@ -479,6 +480,8 @@ struct RuntimeAutomationState
    mutable std::mutex mutex;
    std::atomic<std::uint64_t> frame_count{0};
    std::atomic<std::uint64_t> present_count{0};
@@ -45,7 +45,7 @@ index 83d279a..4a0c364 100644
    std::uint64_t processed_commands = 0;
    std::string last_command;
    std::string last_error;
-@@ -623,6 +626,21 @@ std::optional<RuntimeError> ApplyAutomationCommand(Runtime& runtime,
+@@ -622,6 +625,21 @@ std::optional<RuntimeError> ApplyAutomationCommand(Runtime& runtime,
      }
      std::uint64_t first_frame = state.frame_count.load(std::memory_order_relaxed);
      ApplyAutomationPad(command.pad);
@@ -67,7 +67,7 @@ index 83d279a..4a0c364 100644
      while (!stop_token.stop_requested())
      {
        const std::uint64_t current_frame =
-@@ -1446,6 +1464,15 @@ RuntimeRunResult Runtime::Run() {
+@@ -1482,6 +1500,15 @@ RuntimeRunResult Runtime::Run() {
        GetVideoEvents().after_present_event.Register([this](const PresentInfo &info) {
          m_impl->automation_state.frame_count.store(info.frame_count,
                                                     std::memory_order_relaxed);

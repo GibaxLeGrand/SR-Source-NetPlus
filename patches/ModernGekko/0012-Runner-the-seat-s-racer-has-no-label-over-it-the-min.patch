@@ -1,4 +1,4 @@
-From c65c9b19f29a20176dc9cfd5465da823f628845c Mon Sep 17 00:00:00 2001
+From d78c291ff345f9967386f538c87cde349af91083 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 13:20:07 +0100
 Subject: [PATCH] Runner: the seat's racer has no label over it; the minimap's

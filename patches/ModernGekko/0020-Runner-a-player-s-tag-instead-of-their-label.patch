@@ -1,7 +1,7 @@
-From 8868f2c150fc0b078116c56ac964c64e7b1bc408 Mon Sep 17 00:00:00 2001
+From 50223c91a349a6b0a9d526a08853b0aa7c09f799 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 14:19:02 +0100
-Subject: [PATCH 20/24] Runner: a player's tag instead of their label
+Subject: [PATCH] Runner: a player's tag instead of their label
 
 Gibax: if no tag, keep the 1P/2P label; else the player's tag. A racer a
 player drives with a tag (SRNP_TAGS) now shows the tag in place of its

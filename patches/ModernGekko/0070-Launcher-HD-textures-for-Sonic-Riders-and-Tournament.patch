@@ -1,4 +1,4 @@
-From 726ae3a688ff6b4dbe855f1412ed448e169e79cb Mon Sep 17 00:00:00 2001
+From 027143a25b1fd1c85de0eedd75520cb64adc180f Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 15:28:24 +0100
 Subject: [PATCH] Launcher: HD textures for Sonic Riders and Tournament Edition
@@ -32,10 +32,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 tools/launcher_textures.hpp
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 307288d..68ae3be 100644
+index 26ce2bb..59e9422 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -823,6 +823,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+@@ -852,6 +852,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
          tools/launcher_online.cpp
          tools/launcher_preview_video.cpp
          tools/launcher_voices.cpp
@@ -267,10 +267,10 @@ index 0000000..8768a87
 +bool Installed(const std::filesystem::path& mods_folder, std::string_view game);
 +}  // namespace moderngekko::frontend::textures
 diff --git a/tools/moderngekko_launcher.cpp b/tools/moderngekko_launcher.cpp
-index cb0d743..a907c66 100644
+index 313f159..7b27277 100644
 --- a/tools/moderngekko_launcher.cpp
 +++ b/tools/moderngekko_launcher.cpp
-@@ -15,6 +15,7 @@
+@@ -18,6 +18,7 @@
  #include "launcher_handoff.hpp"
  #include "launcher_loading.hpp"
  #include "launcher_online_ui.hpp"
@@ -278,7 +278,7 @@ index cb0d743..a907c66 100644
  #include "launcher_voices.hpp"
  #include "launcher_process.hpp"
  #include "launcher_transition.hpp"
-@@ -2705,6 +2706,10 @@ int main(int argc, char** argv)
+@@ -3076,6 +3077,10 @@ int main(int argc, char** argv)
    // SR-Source Net Plus: --japanese-voices <Japanese disc image> makes the Japanese voices mod
    // (launcher_voices.hpp) in the user folder's Mods, without the window, as Mods & expansions does.
    std::optional<fs::path> japanese_voices_only;
@@ -289,7 +289,7 @@ index cb0d743..a907c66 100644
    for (int i = 1; i < argc; ++i)
    {
      if (std::string_view(argv[i]) == "-X11" || std::string_view(argv[i]) == "--x11")
-@@ -2715,6 +2720,11 @@ int main(int argc, char** argv)
+@@ -3086,6 +3091,11 @@ int main(int argc, char** argv)
        extract_only = TextPath(argv[++i]);
      else if (std::string_view(argv[i]) == "--japanese-voices" && i + 1 < argc)
        japanese_voices_only = TextPath(argv[++i]);
@@ -301,7 +301,7 @@ index cb0d743..a907c66 100644
    }
  
    // A renamed project's players keep their folder: the one of the earlier
-@@ -2765,6 +2775,28 @@ int main(int argc, char** argv)
+@@ -3136,6 +3146,28 @@ int main(int argc, char** argv)
      return success ? 0 : 1;
    }
  
@@ -330,7 +330,7 @@ index cb0d743..a907c66 100644
    auto config = moderngekko::frontend::LoadConfig(user_directory, true);
    if (!config)
    {
-@@ -3506,6 +3538,12 @@ int main(int argc, char** argv)
+@@ -4001,6 +4033,12 @@ int main(int argc, char** argv)
    DialogState voices_dialog;
    moderngekko::frontend::voices::BuildState voices_build;
    std::jthread voices_thread;
@@ -343,7 +343,7 @@ index cb0d743..a907c66 100644
    const auto open_mods_page = [&] {
      current_page = LauncherPage::Mods;
      installed_mods = moderngekko::frontend::ListInstalledMods(mod_folders);
-@@ -6177,6 +6215,113 @@ int main(int argc, char** argv)
+@@ -7406,6 +7444,113 @@ int main(int argc, char** argv)
        ImGui::PopTextWrapPos();
      }
      EndSection();
@@ -454,9 +454,9 @@ index cb0d743..a907c66 100644
 +      ImGui::PopTextWrapPos();
 +    }
 +    EndSection();
-     BeginSection("##mods_expansions", Tr("EXPANSIONS"));
-     ImGui::SameLine();
-     DrawStatusPill(Tr("PLANNED"), LAUNCHER_ACCENT, scale, true);
+     ImGui::EndChild();
+ 
+     ImGui::SameLine(0.0f, panes_gap);
 -- 
 2.34.1.windows.1
 

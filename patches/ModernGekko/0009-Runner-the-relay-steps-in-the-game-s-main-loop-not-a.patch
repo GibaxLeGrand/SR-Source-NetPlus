@@ -1,4 +1,4 @@
-From 4c7d4a6c55af75e6bf45bda5a480051a5fec2cdd Mon Sep 17 00:00:00 2001
+From 0b670e53154ecf80b6c7fb0d94d29761066a1684 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 12:22:17 +0100
 Subject: [PATCH] Runner: the relay steps in the game's main loop, not at the
@@ -46,7 +46,7 @@ index a33dd1d..47a1446 100644
    static bool HostCall(CPUState *state, std::uint32_t address, void *user_data);
    static bool HostCallContains(std::uint32_t address, void *user_data);
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 689095e..4fce691 100644
+index e735d81..0ec5574 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
 @@ -10,6 +10,7 @@
@@ -57,7 +57,7 @@ index 689095e..4fce691 100644
  #include "Core/Config/SYSCONFSettings.h"
  #include "Core/Core.h"
  #include "Core/HW/CPU.h"
-@@ -1248,10 +1249,30 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1263,10 +1264,30 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
      recomp_source = StaticRecompModuleSource::Attached(
          reinterpret_cast<const StaticRecompModuleDesc *>(
              impl->config.module.descriptor));

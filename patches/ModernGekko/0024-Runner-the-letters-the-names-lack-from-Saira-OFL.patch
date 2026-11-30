@@ -1,7 +1,7 @@
-From a02b3b6e126a9fcef1e542c431d47667d8dbf1f1 Mon Sep 17 00:00:00 2001
+From c0281a69720f968ab972af7bcb6caa16658fb602 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 16:15:17 +0100
-Subject: [PATCH 24/24] Runner: the letters the names lack, from Saira (OFL)
+Subject: [PATCH] Runner: the letters the names lack, from Saira (OFL)
 
 The game's names look like New Rodin Bold (Fontworks, not free). Of the
 faces tried for the letters the names do not have (B F P Q X Z, 2-9,

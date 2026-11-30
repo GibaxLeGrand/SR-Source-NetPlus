@@ -1,4 +1,4 @@
-From a7df2c19c89a84265881d34818bfc2fe6db294cf Mon Sep 17 00:00:00 2001
+From b26c186e61b543d1f13f28f3c7dccaf1b9b382aa Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 10:48:10 +0100
 Subject: [PATCH] Launcher: more games than the game selection art shows ask
@@ -18,10 +18,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 4 insertions(+)
 
 diff --git a/tools/moderngekko_launcher.cpp b/tools/moderngekko_launcher.cpp
-index f0ef511..805fe66 100644
+index e926f2f..41d25a0 100644
 --- a/tools/moderngekko_launcher.cpp
 +++ b/tools/moderngekko_launcher.cpp
-@@ -2994,6 +2994,10 @@ int main(int argc, char** argv)
+@@ -3462,6 +3462,10 @@ int main(int argc, char** argv)
      const GameSlot* right = slot_of(game_select.Layout().right_game);
      if (!left || !right)
        return false;

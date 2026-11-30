@@ -1,8 +1,7 @@
-From 4d9db46250e47237b3427f6dfcb9aa34b0f48c93 Mon Sep 17 00:00:00 2001
+From 05f7616b3b4ffc592eeca187c2354166add2f7cd Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 16:06:48 +0100
-Subject: [PATCH 23/24] Runner: the results' tags in the font of the game's
- names
+Subject: [PATCH] Runner: the results' tags in the font of the game's names
 
 Gibax: the tags on the results screen should look like the game's names
 (KNUCKLES...), not like our pixel font.

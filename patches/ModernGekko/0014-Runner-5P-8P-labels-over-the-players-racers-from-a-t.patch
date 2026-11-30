@@ -1,4 +1,4 @@
-From b759373a0c574a63840e7d6b558d8dea61491b18 Mon Sep 17 00:00:00 2001
+From 74238e8d3997af75aaaccf0958510aa7b93af4b9 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 13:45:26 +0100
 Subject: [PATCH] Runner: 5P-8P labels over the players' racers, from a texture
@@ -36,10 +36,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 src/runtime/srnp_labels.hpp
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d75c43a..5500f3f 100644
+index 3f70a7a..327dc26 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -437,6 +437,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+@@ -461,6 +461,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
          src/runtime/mod_hud.cpp
          src/runtime/srnp_relay.cpp
          src/runtime/srnp_racers.cpp
@@ -48,7 +48,7 @@ index d75c43a..5500f3f 100644
          vendor/dolphin/Source/Core/DolphinNoGUI/Platform.cpp
          vendor/dolphin/Source/Core/DolphinNoGUI/PlatformHeadless.cpp
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index e79aac9..885aef9 100644
+index e3b5c25..eab8f64 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
 @@ -14,6 +14,7 @@
@@ -59,7 +59,7 @@ index e79aac9..885aef9 100644
  #include "srnp_racers.hpp"
  #include "srnp_relay.hpp"
  #include "Core/HW/GBACore.h"
-@@ -1493,6 +1494,8 @@ RuntimeRunResult Runtime::Run() {
+@@ -1529,6 +1530,8 @@ RuntimeRunResult Runtime::Run() {
          // SR-Source Net Plus, phase 1 prototype: the next frame's inputs closed by a relay
          // (SRNP_RELAY; nothing without it), on this thread, before the game polls its pads.
          srnp::RelayOnFrame(info.frame_count);

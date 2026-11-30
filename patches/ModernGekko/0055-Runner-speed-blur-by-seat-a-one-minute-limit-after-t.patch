@@ -1,4 +1,4 @@
-From fe40bf51a6c291c30bde51c55c0030ef9ae83a1e Mon Sep 17 00:00:00 2001
+From 2fac6c58250b278d27ad00979a4c633aa854e540 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 09:15:14 +0100
 Subject: [PATCH] Runner: speed blur by seat, a one-minute limit after the

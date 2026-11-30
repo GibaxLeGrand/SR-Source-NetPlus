@@ -1,4 +1,4 @@
-From 4b7b70a1770fac6c09f7437e9d1e5ecef51143c1 Mon Sep 17 00:00:00 2001
+From c483a611a902ec488b0e77375d840cb126003f7f Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 11:32:48 +0100
 Subject: [PATCH] Runner: the Racers row and the offline racer count only on

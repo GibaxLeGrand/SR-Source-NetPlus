@@ -1,4 +1,4 @@
-From 8c4b6671009aa3eaa8d63f7a9749da173388517e Mon Sep 17 00:00:00 2001
+From 91c213224f4befaf197b0f9eca602b4a7c2a7e48 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 01:39:49 +0100
 Subject: [PATCH] Runner: the results once every player has finished, each

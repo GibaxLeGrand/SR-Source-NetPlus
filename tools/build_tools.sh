@@ -118,10 +118,17 @@ if [[ "${1:-}" == "--chassis" ]]; then
   # Sys/GameSettings/GXEE8P.ini and RS9E8P.ini: each game's StaticRecomp
   # settings (see the files); Sonic Riders' replaces the one of ModernGekko's
   # Dolphin. JIT64 doesn't read them.
-  # The Netplay lobby has no portrait beside it, and 16:9 and 4:3 fill the
-  # window, so there are no bars for 4:3 borders: MODERNGEKKO_LOBBY_ART and
-  # MODERNGEKKO_GAME_BORDERS are passed empty so a build folder made before
-  # forgets the ones it had.
+  # The Netplay lobby has no portrait beside it: MODERNGEKKO_LOBBY_ART is
+  # passed empty so a build folder made before forgets the one it had.
+  # docs/borders: the 4:3 borders (tools/make_game_borders.py draws them). A
+  # 4:3 game with one keeps its shape, with the border beside it; without one
+  # it fills the window.
+  # The build's name on the launcher's title screen: the day (UTC) and the
+  # commit, with a + when the files differ from it.
+  BUILD_ID="$(date -u +%y%m%d).$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo local)"
+  if ! git -C "$ROOT" diff --quiet HEAD -- 2>/dev/null; then
+    BUILD_ID="$BUILD_ID+"
+  fi
   echo "Building the chassis with $JOBS jobs. This compiles Dolphin's core: expect a long build."
   cmake -S "$MG" -B "$ROOT/build/chassis" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DDOLRECOMP_ENABLE_LLVM=OFF \
@@ -137,24 +144,25 @@ if [[ "${1:-}" == "--chassis" ]]; then
         -DMODERNGEKKO_PREVIOUS_USER_DIRECTORY_NAMES="sr-zgs" \
         -DMODERNGEKKO_LAUNCHER_BANNER="$ROOT/docs/SR-Source Artwork.png" \
         -DMODERNGEKKO_LAUNCHER_BANNER_LAYERS="$ROOT/docs/banner" \
-        -DMODERNGEKKO_LAUNCHER_CONTROLLER_ART="$ROOT/docs/SR-Source Controller.png" \
-        -DMODERNGEKKO_LAUNCHER_KEYBOARD_ART="$ROOT/docs/SR-Source Keyboard.png" \
+        -DMODERNGEKKO_LAUNCHER_TITLE_SCREEN="$ROOT/docs/title" \
+        -DMODERNGEKKO_LAUNCHER_CONTROLS_ART="$ROOT/docs/controls" \
         -DMODERNGEKKO_LAUNCHER_MODS_ART="$ROOT/docs/SR-Source Mods.png" \
         -DMODERNGEKKO_LOBBY_ART="" \
         -DMODERNGEKKO_LAUNCHER_BACKGROUND="$ROOT/docs/SR-Source Background.png" \
-        -DMODERNGEKKO_LAUNCHER_MUSIC="$ROOT/docs/SR-Source Launcher Track.mp3" \
+        -DMODERNGEKKO_LAUNCHER_MUSIC="$ROOT/docs/SR-Source Launcher Track.ogg" \
         -DMODERNGEKKO_LOBBY_MUSIC="$ROOT/docs/SR-Source NetworkBattle Track.mp3" \
         -DMODERNGEKKO_LOBBY_BACKGROUND="$ROOT/docs/SR-Source Netplay Background.png" \
         -DMODERNGEKKO_LOBBY_BACKGROUND_LAYERS="$ROOT/docs/lobby" \
         -DMODERNGEKKO_APP_ICON="$ROOT/docs/SR-Source Icon.png" \
         -DMODERNGEKKO_APP_ICON_ICO="$ROOT/docs/SR-Source Icon.ico" \
         -DMODERNGEKKO_LAUNCHER_PATCH_NOTES="$ROOT/docs/SR-Source Patch Notes.txt" \
-        -DMODERNGEKKO_GAME_BORDERS="" \
+        -DMODERNGEKKO_GAME_BORDERS="$ROOT/docs/borders" \
         -DMODERNGEKKO_COMPLETE_SAVE="$ROOT/docs/complete-save" \
         -DMODERNGEKKO_GAME_SELECT="$ROOT/docs/game-select" \
         -DMODERNGEKKO_GAME_SETTINGS_OVERRIDE="$ROOT/docs/game-settings/GXEE8P.ini;$ROOT/docs/game-settings/RS9E8P.ini;$ROOT/docs/game-settings/GXSRTE.ini" \
         -DMODERNGEKKO_SCREENSHOT_NAME="SR-Source" \
         -DMODERNGEKKO_FRONTEND_VERSION="$SRZGS_VERSION" \
+        -DMODERNGEKKO_BUILD_ID="$BUILD_ID" \
         -DMODERNGEKKO_UPDATE_REPOSITORY="KnivesDevilish/SR-Source" \
         -DMODERNGEKKO_GAMECUBE_CONTROLLERS=ON \
         -DMODERNGEKKO_SAVESTATES=OFF \

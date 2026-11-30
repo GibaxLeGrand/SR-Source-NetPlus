@@ -1,4 +1,4 @@
-From 94bd7a4140bf491a455bbfa0e00829fba431ce02 Mon Sep 17 00:00:00 2001
+From ac9c7855ebb4ff9b1203324f4bc922f8f6052e6d Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 14:36:09 +0100
 Subject: [PATCH] Runner: the waiting screen (Gibax's mockup); a seat that
@@ -37,10 +37,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 src/runtime/srnp_waiting_screen.cpp
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5500f3f..4dfc9f4 100644
+index 327dc26..729c76b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -438,6 +438,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+@@ -462,6 +462,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
          src/runtime/srnp_relay.cpp
          src/runtime/srnp_racers.cpp
          src/runtime/srnp_labels.cpp

@@ -1,4 +1,4 @@
-From 1b085bb2a7f60f4e97837293477ac4f775905593 Mon Sep 17 00:00:00 2001
+From 68b1849132ead9072a7a53740d888a4102f5715b Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 10:44:01 +0100
 Subject: [PATCH] Runner: the seat's rank on its HUD; the rank back in the

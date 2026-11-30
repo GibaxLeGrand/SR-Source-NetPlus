@@ -1,4 +1,4 @@
-From 3e3bf3294d4213d56ee692ef5931ae164f6f80da Mon Sep 17 00:00:00 2001
+From c5ad11a52cc365da77cd61d7ae7d9d238585c805 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 10:15:05 +0100
 Subject: [PATCH] Runner: split screen follows a machine's two seats (phase 2)

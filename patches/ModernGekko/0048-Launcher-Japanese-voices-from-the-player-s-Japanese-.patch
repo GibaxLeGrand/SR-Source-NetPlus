@@ -1,4 +1,4 @@
-From 93e4ae45cfc114deb727cacc18c660ab7737d924 Mon Sep 17 00:00:00 2001
+From 8cf3b33f826986fa5f6fa50e198408cb90a7cd7e Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 00:00:24 +0100
 Subject: [PATCH] Launcher: Japanese voices from the player's Japanese disc;
@@ -31,11 +31,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 tools/launcher_voices.hpp
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 3a51549..fe0b45c 100644
+index 8cada60..aac82be 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -821,6 +821,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
-         tools/launcher_music.cpp
+@@ -850,6 +850,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+         tools/launcher_picture.cpp
          tools/launcher_online.cpp
          tools/launcher_preview_video.cpp
 +        tools/launcher_voices.cpp
@@ -578,10 +578,10 @@ index 0000000..da15b8c
 +bool Installed(const std::filesystem::path& mods_folder);
 +}  // namespace moderngekko::frontend::voices
 diff --git a/tools/moderngekko_launcher.cpp b/tools/moderngekko_launcher.cpp
-index 8347d53..f0ef511 100644
+index 0985262..e926f2f 100644
 --- a/tools/moderngekko_launcher.cpp
 +++ b/tools/moderngekko_launcher.cpp
-@@ -15,6 +15,7 @@
+@@ -18,6 +18,7 @@
  #include "launcher_handoff.hpp"
  #include "launcher_loading.hpp"
  #include "launcher_online_ui.hpp"
@@ -589,7 +589,7 @@ index 8347d53..f0ef511 100644
  #include "launcher_process.hpp"
  #include "launcher_transition.hpp"
  #include "launcher_user_folder.hpp"
-@@ -2701,6 +2702,9 @@ int main(int argc, char** argv)
+@@ -3072,6 +3073,9 @@ int main(int argc, char** argv)
    argv = utf8_arguments.Values();
    bool use_wayland = false;
    std::optional<fs::path> extract_only;
@@ -599,7 +599,7 @@ index 8347d53..f0ef511 100644
    for (int i = 1; i < argc; ++i)
    {
      if (std::string_view(argv[i]) == "-X11" || std::string_view(argv[i]) == "--x11")
-@@ -2709,6 +2713,8 @@ int main(int argc, char** argv)
+@@ -3080,6 +3084,8 @@ int main(int argc, char** argv)
        use_wayland = true;
      else if (std::string_view(argv[i]) == "--extract" && i + 1 < argc)
        extract_only = TextPath(argv[++i]);
@@ -608,7 +608,7 @@ index 8347d53..f0ef511 100644
    }
  
    // A renamed project's players keep their folder: the one of the earlier
-@@ -2740,6 +2746,24 @@ int main(int argc, char** argv)
+@@ -3111,6 +3117,24 @@ int main(int argc, char** argv)
        std::cout << extraction.status << ": " << std::quoted(PathText(*extraction.finished_game)) << '\n';
      return success ? 0 : 1;
    }
@@ -633,7 +633,7 @@ index 8347d53..f0ef511 100644
  
    auto config = moderngekko::frontend::LoadConfig(user_directory, true);
    if (!config)
-@@ -3406,6 +3430,10 @@ int main(int argc, char** argv)
+@@ -3878,6 +3902,10 @@ int main(int argc, char** argv)
      online_settings.tag = online::CleanTag(online_settings.tag);
      online::SaveSettings(user_directory, online_settings);
      const std::string state = online::Fingerprint(online_settings.start_state);
@@ -644,7 +644,7 @@ index 8347d53..f0ef511 100644
      online_client.reset();
      online_relay.reset();
      online_info = {};
-@@ -3429,7 +3457,7 @@ int main(int argc, char** argv)
+@@ -3901,7 +3929,7 @@ int main(int argc, char** argv)
        }
        online_info.host_address = "127.0.0.1:" + std::to_string(online_settings.port);
        online_client = std::make_unique<online::Client>("127.0.0.1", online_settings.port,
@@ -653,7 +653,7 @@ index 8347d53..f0ef511 100644
                                                         online_relay->HostKey());
        online_addresses_at = -1.0e9;
        return;
-@@ -3442,7 +3470,7 @@ int main(int argc, char** argv)
+@@ -3914,7 +3942,7 @@ int main(int argc, char** argv)
        port = split->port;
      }
      online_info.host_address = address + ":" + std::to_string(port);
@@ -662,10 +662,10 @@ index 8347d53..f0ef511 100644
    };
    // PLAY page summary, read again whenever the page is opened: the time
    // played changes while the game runs and mods are added by hand.
-@@ -3457,6 +3485,11 @@ int main(int argc, char** argv)
-   // [Mods] says which are on.
-   std::vector<moderngekko::frontend::FileMod> file_mods;
-   std::vector<moderngekko::frontend::FileModProblem> file_mod_problems;
+@@ -3952,6 +3980,11 @@ int main(int argc, char** argv)
+     SDL_DestroySurface(surface);
+     return image;
+   };
 +  // SR-Source Net Plus: the Japanese voices (launcher_voices.hpp), made from the disc the player
 +  // chooses, on a thread of their own (declared after its state, which it uses until it ends).
 +  DialogState voices_dialog;
@@ -674,10 +674,10 @@ index 8347d53..f0ef511 100644
    const auto open_mods_page = [&] {
      current_page = LauncherPage::Mods;
      installed_mods = moderngekko::frontend::ListInstalledMods(mod_folders);
-@@ -6026,6 +6059,86 @@ int main(int argc, char** argv)
-     EndSection();
-     if (mods_columns)
-       NextPageColumn();
+@@ -7255,6 +7288,86 @@ int main(int argc, char** argv)
+     ImGui::SameLine();
+     if (ImGui::Button(Tr("Refresh")))
+       open_mods_page();
 +    // SR-Source Net Plus: the Japanese voices (launcher_voices.hpp), a file mod made from the
 +    // player's own Japanese disc; once made it shows with the other mods, with its switch.
 +    BeginSection("##mods_voices", Tr("JAPANESE VOICES"));
@@ -758,10 +758,10 @@ index 8347d53..f0ef511 100644
 +      ImGui::PopTextWrapPos();
 +    }
 +    EndSection();
-     BeginSection("##mods_expansions", Tr("EXPANSIONS"));
-     ImGui::SameLine();
-     DrawStatusPill(Tr("PLANNED"), LAUNCHER_ACCENT, scale, true);
-@@ -6335,7 +6448,7 @@ int main(int argc, char** argv)
+     ImGui::EndChild();
+ 
+     ImGui::SameLine(0.0f, panes_gap);
+@@ -7748,7 +7861,7 @@ int main(int argc, char** argv)
          // ready (pictures of the room).
          const char* start = std::getenv("SRNP_ONLINE_START");
          const bool all_ready = std::ranges::all_of(room.members, [&](const online::Member& m) {

@@ -1,8 +1,8 @@
-From fef975feb0a2a53750b086df954df7367a8e7f4c Mon Sep 17 00:00:00 2001
+From 442f9571b50914d21d070521fd57e6527bade144 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 00:49:18 +0100
-Subject: [PATCH 51/51] Runner: the level's intro poses every seat's racer,
- with this machine's voice
+Subject: [PATCH] Runner: the level's intro poses every seat's racer, with this
+ machine's voice
 
 In a 1-2 player game the intro task (0x80434414, step 2 at 0x80434A30) poses
 racer 0 (animation 86) and starts the voice task with racer 0's character, so

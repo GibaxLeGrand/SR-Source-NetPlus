@@ -1,4 +1,4 @@
-From 6f67cd505e704d5df637cb1b4c94e298510320a3 Mon Sep 17 00:00:00 2001
+From 09ec96ce3c030776ad48572d9c8b748317e4f9e6 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 11:00:36 +0100
 Subject: [PATCH] Runner: "Racers" is a row of Rule Settings, in the menu's own

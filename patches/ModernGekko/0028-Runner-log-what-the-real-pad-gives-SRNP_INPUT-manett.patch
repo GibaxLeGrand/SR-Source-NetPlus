@@ -1,4 +1,4 @@
-From 664ea7a71b495084843c7539730b7f1875bd8f00 Mon Sep 17 00:00:00 2001
+From ad5c7a2430373ee50b6513db9f1f25291477422a Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 18:30:32 +0100
 Subject: [PATCH] Runner: log what the real pad gives (SRNP_INPUT=manette): the

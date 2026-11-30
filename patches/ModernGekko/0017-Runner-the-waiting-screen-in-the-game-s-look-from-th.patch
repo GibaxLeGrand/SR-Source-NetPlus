@@ -1,4 +1,4 @@
-From c031d529f4799ab45bf112cb952eff960306957e Mon Sep 17 00:00:00 2001
+From 1ea4f4e9210f198324b5de3750999be2bd02ae01 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 15:04:57 +0100
 Subject: [PATCH] Runner: the waiting screen in the game's look, from the
@@ -37,10 +37,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 src/runtime/srnp_game_textures.hpp
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4dfc9f4..9bb6bb2 100644
+index 729c76b..824ea94 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -439,6 +439,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+@@ -463,6 +463,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
          src/runtime/srnp_racers.cpp
          src/runtime/srnp_labels.cpp
          src/runtime/srnp_waiting_screen.cpp
@@ -49,7 +49,7 @@ index 4dfc9f4..9bb6bb2 100644
          vendor/dolphin/Source/Core/DolphinNoGUI/Platform.cpp
          vendor/dolphin/Source/Core/DolphinNoGUI/PlatformHeadless.cpp
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 885aef9..77282cf 100644
+index eab8f64..70f52b8 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
 @@ -14,6 +14,7 @@
@@ -60,7 +60,7 @@ index 885aef9..77282cf 100644
  #include "srnp_labels.hpp"
  #include "srnp_racers.hpp"
  #include "srnp_relay.hpp"
-@@ -1097,6 +1098,9 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1111,6 +1112,9 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
        "ModernGekko - " + impl->metadata.game_name + " [" +
        impl->metadata.disc_id + "]");
    impl->mods = std::make_unique<ModManager>();

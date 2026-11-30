@@ -1,4 +1,4 @@
-From 23aa7571511a1ca5b5f30ae02ce7bbd9020dee6b Mon Sep 17 00:00:00 2001
+From d8400988e3297600beeee391d8a9fad11e8eeb9e Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 11:16:10 +0100
 Subject: [PATCH] Runner: human rules for the seats a player drives; lobby

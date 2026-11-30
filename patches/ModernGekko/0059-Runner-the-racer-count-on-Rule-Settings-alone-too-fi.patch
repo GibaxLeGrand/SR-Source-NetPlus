@@ -1,4 +1,4 @@
-From bbdc134006eb2222e525df1f70adbde4ea647191 Mon Sep 17 00:00:00 2001
+From 4426c0c914391f43a40d95ac202de8ad69fc4793 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 10:44:39 +0100
 Subject: [PATCH] Runner: the racer count on Rule Settings, alone too (first
@@ -41,12 +41,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  6 files changed, 160 insertions(+), 3 deletions(-)
 
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 7a89c40..8dfefe3 100644
+index cb7e2bc..c48925c 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
-@@ -1540,9 +1540,9 @@ RuntimeRunResult Runtime::Run() {
-           [menu = m_impl->menu.get()](const PresentInfo &) { menu->AddToFrame(); });
-     }
+@@ -1576,9 +1576,9 @@ RuntimeRunResult Runtime::Run() {
+           counter.AddToFrame(detail::OverlayFonts(impl->config.menu.release_directory), false);
+         });
    }
 -  if (srnp::RelayConfigured())
 -    m_impl->srnp_veil_hook = GetVideoEvents().before_present_event.Register(

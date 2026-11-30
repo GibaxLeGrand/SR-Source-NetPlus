@@ -1,8 +1,7 @@
-From a97aad3439ad4fe7965b073b3850fe4ca0c3fd5b Mon Sep 17 00:00:00 2001
+From b058a86e9896f8e461d3eae89a8bebb638ef4055 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 19:11:13 +0100
-Subject: [PATCH 32/32] Runner: playing 2 to 4 on one machine gets its GameCube
- ports
+Subject: [PATCH] Runner: playing 2 to 4 on one machine gets its GameCube ports
 
 The launcher names each player's pad in the profile (GCPad2..GCPad4), but Dolphin leaves ports 2-4 with
 no device unless Dolphin.ini says so: the game never saw a second player. A port whose profile names a
@@ -20,7 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 33 insertions(+), 5 deletions(-)
 
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 3d91616..c661028 100644
+index 481c276..41492cb 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
 @@ -20,6 +20,7 @@
@@ -31,7 +30,7 @@ index 3d91616..c661028 100644
  #include "Core/HW/Memmap.h"
  #include "Core/Host.h"
  #include "Core/NetPlay/NetPlayClient.h"
-@@ -1152,6 +1153,31 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1166,6 +1167,31 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
    impl->controllers_initialized = true;
    if (!impl->config.headless)
      impl->pad_devices = std::make_unique<PadDeviceWatch>();

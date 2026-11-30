@@ -1,4 +1,4 @@
-From ab3db7668c958ff0e244de24665f516646d8e3b1 Mon Sep 17 00:00:00 2001
+From b312af24e1e167f6590fd7599608dbb9f4694bc5 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 10:07:46 +0100
 Subject: [PATCH] Runner: each seat's HUD, lobby characters, racer count (phase

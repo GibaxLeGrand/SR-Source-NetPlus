@@ -1,4 +1,4 @@
-From f0622b1fea41b23f470572e675476973f6a2f553 Mon Sep 17 00:00:00 2001
+From 2771a560883e974b541138172e01181304ba80c4 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 18:54:42 +0100
 Subject: [PATCH] Runner: the relay's pads reach the menus without an
@@ -16,10 +16,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index c4fa1bf..3d91616 100644
+index 0e1cc3c..481c276 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
-@@ -1153,7 +1153,10 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1167,7 +1167,10 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
    if (!impl->config.headless)
      impl->pad_devices = std::make_unique<PadDeviceWatch>();
    EnsureAutomationDirectories(impl->config.automation.directory);

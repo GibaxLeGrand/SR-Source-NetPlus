@@ -1,4 +1,4 @@
-From a40db6aa8b6ae44973b34e77384428b7102599dd Mon Sep 17 00:00:00 2001
+From 112cfe34e4cb0441102ec1641fae9ea2b4ef5b7a Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 15:55:44 +0100
 Subject: [PATCH] Runner: simulated players, pauses at a game frame, three
@@ -26,10 +26,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  5 files changed, 49 insertions(+), 9 deletions(-)
 
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 77282cf..c4fa1bf 100644
+index 70f52b8..0e1cc3c 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
-@@ -1503,9 +1503,13 @@ RuntimeRunResult Runtime::Run() {
+@@ -1539,9 +1539,13 @@ RuntimeRunResult Runtime::Run() {
          // SR-Source Net Plus: an exact pause (pad_frames pause_at=<frame>), on this thread.
          const std::uint64_t pause_at =
              m_impl->automation_state.pause_at_frame.load(std::memory_order_relaxed);

@@ -1,4 +1,4 @@
-From 410807109b66542a26c7490377b2dc6ceaafee29 Mon Sep 17 00:00:00 2001
+From 952c6bf13d93f111a3b496a6d69fe881738777a6 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 11:43:54 +0100
 Subject: [PATCH] Runner: the players' racers stay human at set-up; an all-AI

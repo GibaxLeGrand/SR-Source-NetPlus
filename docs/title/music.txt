@@ -1,0 +1,3 @@
+# The launcher's music, as the launcher names it: small in the top left
+# corner while it plays (NOW PLAYING) and in Credits. "title | author".
+SR: Source Launcher | By SimplyChris.

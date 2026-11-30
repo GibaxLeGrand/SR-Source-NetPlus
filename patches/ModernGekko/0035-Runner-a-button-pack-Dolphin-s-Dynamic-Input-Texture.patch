@@ -1,4 +1,4 @@
-From 2685e1fdff19aa28f13e1b9d2e6d0897b84a6cb5 Mon Sep 17 00:00:00 2001
+From 6d6df18d84bb2c041a2c2a36cad0a22560e44879 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 20:16:56 +0100
 Subject: [PATCH] Runner: a button pack (Dolphin's Dynamic Input Textures)
@@ -16,10 +16,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 16 insertions(+)
 
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index c661028..df0aedc 100644
+index 41492cb..d79fa0a 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
-@@ -1267,6 +1267,22 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1282,6 +1282,22 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
          }
        }
      }

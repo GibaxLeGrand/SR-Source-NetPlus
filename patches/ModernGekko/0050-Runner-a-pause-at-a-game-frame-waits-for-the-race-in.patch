@@ -1,8 +1,8 @@
-From 920bc8a24b5dfe4594fe23333a0e9073313e94d7 Mon Sep 17 00:00:00 2001
+From b2d11b1610524d64ebd1000768ecf35b5406fcac Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 00:49:18 +0100
-Subject: [PATCH 50/51] Runner: a pause at a game frame waits for the race in
- the game's-menus lobby
+Subject: [PATCH] Runner: a pause at a game frame waits for the race in the
+ game's-menus lobby
 
 With SRNP_LOBBY=2 the relay counts frames in the lobby too, so pause_at below
 the lobby's length paused there (frame 60 stopped the lobby). The count used

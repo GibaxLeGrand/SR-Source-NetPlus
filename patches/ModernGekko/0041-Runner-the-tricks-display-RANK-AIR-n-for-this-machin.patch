@@ -1,4 +1,4 @@
-From 23fe2ede0584b16676fab1d5266a656fe9725d64 Mon Sep 17 00:00:00 2001
+From ae48a2e94491053acb06d3b49a4ed740ae5b0b97 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 21:58:30 +0100
 Subject: [PATCH] Runner: the tricks' display ("RANK", "AIR +n") for this

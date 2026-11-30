@@ -1,4 +1,4 @@
-From 9b7baf3089624d85466497e97373bcde5d79f4be Mon Sep 17 00:00:00 2001
+From 53d8359a542b5af94a2ea6b7d5f6c84882a80c4a Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 10:06:14 +0100
 Subject: [PATCH] Runner: the results' menu is each player's own (Restart, Back

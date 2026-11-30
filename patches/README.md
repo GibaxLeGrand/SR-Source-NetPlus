@@ -7,7 +7,7 @@ uncapped, one PC (Ryzen 5 5600X), November 2026.
 
 | Folder | Applies to | Base |
 |---|---|---|
-| `ModernGekko/` | `external/ModernGekko` | `953c0cf` (SR-Source 0.2.5) |
+| `ModernGekko/` | `external/ModernGekko` | `f847cf2` (SR-Source 0.3.0; on branch `srnp/0.3.0`: the series rebased from `953c0cf`, SR-Source 0.2.5, on 2026-11-30, and numbered 0001-0073 again) |
 | `RecompCore/` | `external/ModernGekko/vendor/dolphin` | `cf8ceb81b4` (ExpansionPak/RecompCore, `moderngekko-vendor`) |
 | `DolRecomp-piconet/` | [piconet-live/dolrecomp](https://github.com/piconet-live/dolrecomp), branch `piconet` | `5787304` |
 

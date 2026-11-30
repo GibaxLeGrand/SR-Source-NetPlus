@@ -1,4 +1,4 @@
-From 1833276ee5549176d5db286146eadede1a44f16d Mon Sep 17 00:00:00 2001
+From 2fdc498e5f8e590c562bfae0b42a4ef5cfe3e576 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 17:19:12 +0100
 Subject: [PATCH] Runner: the real pad as a seat's input, all-AI tests without

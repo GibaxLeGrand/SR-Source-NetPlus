@@ -1,4 +1,4 @@
-From 2533249ff0babf73f61af1aab17db763ba79535c Mon Sep 17 00:00:00 2001
+From 3840a681ec699a441e3af72c676c6cc0e49fe83e Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 23:44:16 +0100
 Subject: [PATCH] Launcher: Online/LAN play, a room with HOST and CONNECT (up
@@ -29,20 +29,20 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  tools/launcher_online.cpp      | 1679 ++++++++++++++++++++++++++++++++
  tools/launcher_online.hpp      |  197 ++++
  tools/launcher_online_ui.hpp   |  529 ++++++++++
- tools/moderngekko_launcher.cpp |  298 +++++-
- 5 files changed, 2700 insertions(+), 4 deletions(-)
+ tools/moderngekko_launcher.cpp |  296 +++++-
+ 5 files changed, 2698 insertions(+), 4 deletions(-)
  create mode 100644 tools/launcher_online.cpp
  create mode 100644 tools/launcher_online.hpp
  create mode 100644 tools/launcher_online_ui.hpp
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 9bb6bb2..3a51549 100644
+index 824ea94..8cada60 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -819,6 +819,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
-         tools/frontend_config.cpp
-         tools/dol_patch.cpp
+@@ -848,6 +848,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
          tools/launcher_music.cpp
+         tools/third_party/stb_vorbis.c
+         tools/launcher_picture.cpp
 +        tools/launcher_online.cpp
          tools/launcher_preview_video.cpp
          tools/launcher_process.cpp
@@ -2471,10 +2471,10 @@ index 0000000..fc6112f
 +}
 +}  // namespace moderngekko::frontend::ui
 diff --git a/tools/moderngekko_launcher.cpp b/tools/moderngekko_launcher.cpp
-index fd6c131..8347d53 100644
+index 908dc73..0985262 100644
 --- a/tools/moderngekko_launcher.cpp
 +++ b/tools/moderngekko_launcher.cpp
-@@ -14,6 +14,7 @@
+@@ -17,6 +17,7 @@
  #include "launcher_line_break.hpp"
  #include "launcher_handoff.hpp"
  #include "launcher_loading.hpp"
@@ -2482,7 +2482,7 @@ index fd6c131..8347d53 100644
  #include "launcher_process.hpp"
  #include "launcher_transition.hpp"
  #include "launcher_user_folder.hpp"
-@@ -588,6 +589,10 @@ void SDLCALL FileDialogCallback(void* userdata, const char* const* filelist, int
+@@ -589,6 +590,10 @@ void SDLCALL FileDialogCallback(void* userdata, const char* const* filelist, int
  
  fs::path SiblingRunner(const char* argv0)
  {
@@ -2493,7 +2493,7 @@ index fd6c131..8347d53 100644
    const fs::path self = ExecutableFile(argv0);
    fs::path runner = MODERNGEKKO_RUNNER_FILENAME;
  #if defined(_WIN32)
-@@ -3312,6 +3317,7 @@ int main(int argc, char** argv)
+@@ -3780,6 +3785,7 @@ int main(int argc, char** argv)
      Solo,
      Host,
      Join,
@@ -2501,7 +2501,7 @@ index fd6c131..8347d53 100644
    };
    bool done = false;
    LaunchMode launch_mode = LaunchMode::None;
-@@ -3371,6 +3377,73 @@ int main(int argc, char** argv)
+@@ -3843,6 +3849,73 @@ int main(int argc, char** argv)
    LaunchMode netplay_dialog_mode = LaunchMode::Host;
    // Host Netplay's "Allow in the Windows firewall" (Windows only).
    moderngekko::frontend::FirewallRule firewall_rule;
@@ -2575,7 +2575,7 @@ index fd6c131..8347d53 100644
    // PLAY page summary, read again whenever the page is opened: the time
    // played changes while the game runs and mods are added by hand.
    std::uint64_t summary_time_played = 0;
-@@ -3457,11 +3530,58 @@ int main(int argc, char** argv)
+@@ -3953,11 +4026,58 @@ int main(int argc, char** argv)
        transition.Back(now);
        return false;
      }
@@ -2635,7 +2635,7 @@ index fd6c131..8347d53 100644
      // With more than one game, the window takes the name of the one chosen.
      if (moderngekko::frontend::PlaysSeveralGames() && current_metadata)
      {
-@@ -3571,6 +3691,9 @@ int main(int argc, char** argv)
+@@ -4067,6 +4187,9 @@ int main(int argc, char** argv)
          SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_POINTER, log_stream);
          SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN,
                                 true);
@@ -2645,7 +2645,7 @@ index fd6c131..8347d53 100644
          process = SDL_CreateProcessWithProperties(properties);
          SDL_DestroyProperties(properties);
        }
-@@ -3578,12 +3701,29 @@ int main(int argc, char** argv)
+@@ -4074,12 +4197,29 @@ int main(int argc, char** argv)
          process_error = SDL_GetError();
        SDL_CloseIO(log_stream);
      }
@@ -2675,7 +2675,7 @@ index fd6c131..8347d53 100644
      if (!process)
      {
        session_error_title = Tr("Launch failed");
-@@ -3622,6 +3762,10 @@ int main(int argc, char** argv)
+@@ -4118,6 +4258,10 @@ int main(int argc, char** argv)
        fs::remove(session.progress_file, ignored);
      const GameSession ended = session;
      session = {};
@@ -2686,7 +2686,7 @@ index fd6c131..8347d53 100644
      if (waited && exit_code == moderngekko::frontend::RUNNER_EXIT_QUIT)
      {
        quit_from_game = true;
-@@ -4306,9 +4450,22 @@ int main(int argc, char** argv)
+@@ -4893,9 +5037,22 @@ int main(int argc, char** argv)
            ImGui::Spacing();
            // With more than one game the button opens the game selection
            // screen, so it says LAUNCH; the page keeps its PLAY name.
@@ -2709,13 +2709,13 @@ index fd6c131..8347d53 100644
 +          ImGui::SetItemTooltip("%s", Tr("Up to 8 players, one per computer: host a room or connect "
 +                                         "to one."));
 +          if (play_clicked)
-           {
-             // With more than one game, PLAY asks which one first.
-             if (moderngekko::frontend::PlaysSeveralGames())
-@@ -4671,6 +4828,21 @@ int main(int argc, char** argv)
-             ImGui::EndPopup();
+             press_play();
            }
+           else
+@@ -5457,6 +5614,21 @@ int main(int argc, char** argv)
  
+           if (!has_title)
+           {
 +          // SR-Source Net Plus: the Online/LAN play window. HOST starts the relay here and joins
 +          // its room; CONNECT joins the host's. The room shows over the launcher from then on.
 +          {
@@ -2734,7 +2734,7 @@ index fd6c131..8347d53 100644
            if (show_patch_notes)
            {
              // The cards go under whichever column ends lower.
-@@ -6106,6 +6278,119 @@ int main(int argc, char** argv)
+@@ -7519,6 +7691,119 @@ int main(int argc, char** argv)
        }
      }
  
@@ -2854,19 +2854,16 @@ index fd6c131..8347d53 100644
      // Why the game failed, once the launcher is back: a window of the
      // launcher's, as narrow as its other questions, over everything else.
      if (!session.process && !session_error.empty() && !fading &&
-@@ -6188,7 +6473,12 @@ int main(int argc, char** argv)
-                                            ImGui::GetMainViewport()->Size.y);
-       }
-       if (!start_game(launch_mode, launch_from_black))
-+      {
+@@ -7727,6 +8012,9 @@ int main(int argc, char** argv)
+       {
          result = 1;
+         music.StopLoop(0.2);
 +        // Online/LAN play: a game that did not start leaves its seat to the AI.
 +        if (launch_mode == LaunchMode::Online && online_client)
 +          online_client->GameClosed();
-+      }
+       }
        launch_mode = LaunchMode::None;
        launch_from_black = false;
-       done = false;
 -- 
 2.34.1.windows.1
 

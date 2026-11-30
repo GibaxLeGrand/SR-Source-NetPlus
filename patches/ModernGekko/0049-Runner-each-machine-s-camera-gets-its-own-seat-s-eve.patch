@@ -1,4 +1,4 @@
-From a0b11e16b48026d7bff624448714c4178e649da0 Mon Sep 17 00:00:00 2001
+From 59c19134356eb8e8d891a5d45052fe30c581a2f0 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 00:29:04 +0100
 Subject: [PATCH] Runner: each machine's camera gets its own seat's events

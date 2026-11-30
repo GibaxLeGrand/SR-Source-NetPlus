@@ -1,8 +1,8 @@
-From af06a5d433567df54684a238815b088dd2378382 Mon Sep 17 00:00:00 2001
+From f2d130f69a78e2e3c8042661ca1872c0d6f7ca2e Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 14:33:54 +0100
-Subject: [PATCH 21/24] Runner: the tags take the label's colour (the
- character's, as 1P/2P)
+Subject: [PATCH] Runner: the tags take the label's colour (the character's, as
+ 1P/2P)
 
 Gibax: ideally the tags have the colours the 1P/2P would have had. The
 tag quad now gets the label's colour (r7: the character's colour) instead

@@ -1,8 +1,8 @@
-From 5ecc45b2df96a9aa48fb0047bd5a94210e77511e Mon Sep 17 00:00:00 2001
+From 1f3dd6d0b2f8085d2838850f2081354ba0f4bc62 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 15:33:11 +0100
-Subject: [PATCH 22/24] Runner: the tag over the label again, and the tag on
- the results screen
+Subject: [PATCH] Runner: the tag over the label again, and the tag on the
+ results screen
 
 Gibax liked the tag over the 1P/2P label better than in its place, and
 the label's colour on it a lot: the routine is version 6 again (the

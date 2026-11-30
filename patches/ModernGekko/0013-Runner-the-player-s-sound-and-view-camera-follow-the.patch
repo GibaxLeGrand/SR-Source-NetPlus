@@ -1,4 +1,4 @@
-From 80bf9eefcbc522ff0d19d171679a8dbe1c590d07 Mon Sep 17 00:00:00 2001
+From d51b14f36892d519623545a122bfe98d1759593c Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 13:36:14 +0100
 Subject: [PATCH] Runner: the player's sound and view camera follow the seat;
@@ -36,7 +36,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 164 insertions(+), 19 deletions(-)
 
 diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
-index 4fce691..e79aac9 100644
+index 0ec5574..e3b5c25 100644
 --- a/src/runtime/dolphin_runtime.cpp
 +++ b/src/runtime/dolphin_runtime.cpp
 @@ -14,6 +14,7 @@
@@ -47,7 +47,7 @@ index 4fce691..e79aac9 100644
  #include "srnp_relay.hpp"
  #include "Core/HW/GBACore.h"
  #include "Core/HW/GCPad.h"
-@@ -1268,6 +1269,9 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+@@ -1283,6 +1284,9 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
      setenv("STATICRECOMP_FALLBACK_RANGES", ranges.c_str(), 1);
  #endif
    }

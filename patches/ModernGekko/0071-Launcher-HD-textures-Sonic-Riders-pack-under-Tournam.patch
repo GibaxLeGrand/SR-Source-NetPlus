@@ -1,4 +1,4 @@
-From 8d93708e4c3bb6af3ec10eb57f6bcb9d5bffbff1 Mon Sep 17 00:00:00 2001
+From 723503241cdf6e573859191e46a060db1b4043ad Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 15:31:37 +0100
 Subject: [PATCH] Launcher: HD textures, Sonic Riders' pack under Tournament
@@ -125,10 +125,10 @@ index 8768a87..f64ee95 100644
 +bool Installed(const std::filesystem::path& mods_folder, std::string_view mod_id);
  }  // namespace moderngekko::frontend::textures
 diff --git a/tools/moderngekko_launcher.cpp b/tools/moderngekko_launcher.cpp
-index a907c66..9229284 100644
+index 7b27277..912e46b 100644
 --- a/tools/moderngekko_launcher.cpp
 +++ b/tools/moderngekko_launcher.cpp
-@@ -2710,6 +2710,7 @@ int main(int argc, char** argv)
+@@ -3081,6 +3081,7 @@ int main(int argc, char** argv)
    // (launcher_textures.hpp) in the user folder's Mods, without the window, as Mods & expansions does
    // (the mod stays off until its switch is turned on).
    std::optional<std::pair<std::string, fs::path>> hd_textures_only;
@@ -136,7 +136,7 @@ index a907c66..9229284 100644
    for (int i = 1; i < argc; ++i)
    {
      if (std::string_view(argv[i]) == "-X11" || std::string_view(argv[i]) == "--x11")
-@@ -2720,8 +2721,10 @@ int main(int argc, char** argv)
+@@ -3091,8 +3092,10 @@ int main(int argc, char** argv)
        extract_only = TextPath(argv[++i]);
      else if (std::string_view(argv[i]) == "--japanese-voices" && i + 1 < argc)
        japanese_voices_only = TextPath(argv[++i]);
@@ -148,7 +148,7 @@ index a907c66..9229284 100644
        const std::string game = argv[++i];
        hd_textures_only = std::make_pair(game, TextPath(argv[++i]));
      }
-@@ -2786,14 +2789,19 @@ int main(int argc, char** argv)
+@@ -3157,14 +3160,19 @@ int main(int argc, char** argv)
      }
      moderngekko::frontend::textures::InstallState state;
      state.running = true;
@@ -172,7 +172,7 @@ index a907c66..9229284 100644
      return success ? 0 : 1;
    }
  
-@@ -6238,31 +6246,49 @@ int main(int argc, char** argv)
+@@ -7467,31 +7475,49 @@ int main(int argc, char** argv)
          install_status = textures_install.status;
          install_error = textures_install.error;
        }
@@ -227,7 +227,7 @@ index a907c66..9229284 100644
        }
        ImGui::PushTextWrapPos(0.0f);
        ImGui::TextUnformatted(Tr("A texture pack you have (a folder of tex1_ files, PNG or DDS), drawn "
-@@ -6274,7 +6300,7 @@ int main(int argc, char** argv)
+@@ -7503,7 +7529,7 @@ int main(int argc, char** argv)
          const GameSlot* slot = slot_of(game);
          const bool extracted = slot && slot->metadata;
          const std::string id = textures::ModId(game);
@@ -236,7 +236,7 @@ index a907c66..9229284 100644
          bool on = std::ranges::find(config.mods, id) != config.mods.end();
          ImGui::Spacing();
          ImGui::AlignTextToFramePadding();
-@@ -6286,7 +6312,7 @@ int main(int argc, char** argv)
+@@ -7515,7 +7541,7 @@ int main(int argc, char** argv)
          if (installed)
          {
            if (ImGui::Checkbox(Tr("On"), &on))
@@ -245,7 +245,7 @@ index a907c66..9229284 100644
            ImGui::SameLine();
          }
          ImGui::BeginDisabled(installing || !extracted);
-@@ -6297,14 +6323,25 @@ int main(int argc, char** argv)
+@@ -7526,14 +7552,25 @@ int main(int argc, char** argv)
            SDL_ShowOpenFolderDialog(FileDialogCallback, &textures_dialog, window, documents.c_str(),
                                     false);
          }

@@ -1,4 +1,4 @@
-From 91b3da6760d0186a347d795a50e6339ea667b0df Mon Sep 17 00:00:00 2001
+From ce149fbb681d1926db62ebf8ff12c87e842c8f83 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 14:04:56 +0100
 Subject: [PATCH] Runner: start together: wait at the first frame for the

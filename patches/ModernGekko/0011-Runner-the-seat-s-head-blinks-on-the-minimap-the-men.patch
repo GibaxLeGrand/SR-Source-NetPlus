@@ -1,4 +1,4 @@
-From d3962cd5122dd48c6b9c01581b432bd6abdcbff8 Mon Sep 17 00:00:00 2001
+From f63bbf6b8521ccd26d37718226119794eb3bad29 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 13:03:32 +0100
 Subject: [PATCH] Runner: the seat's head blinks on the minimap; the menu never
@@ -29,7 +29,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  4 files changed, 87 insertions(+), 1 deletion(-)
 
 diff --git a/src/runtime/game_menu.cpp b/src/runtime/game_menu.cpp
-index 86e3ea2..893f8da 100644
+index efc2478..93544ca 100644
 --- a/src/runtime/game_menu.cpp
 +++ b/src/runtime/game_menu.cpp
 @@ -26,6 +26,7 @@
@@ -40,7 +40,7 @@ index 86e3ea2..893f8da 100644
  
  #include <imgui.h>
  
-@@ -734,7 +735,10 @@ std::unique_ptr<GameMenu> GameMenu::Create(const GameMenuSettings& settings, Gam
+@@ -805,7 +806,10 @@ std::unique_ptr<GameMenu> GameMenu::Create(const GameMenuSettings& settings, Gam
    auto impl = std::make_unique<Impl>();
    impl->settings = settings;
    impl->hooks = std::move(hooks);

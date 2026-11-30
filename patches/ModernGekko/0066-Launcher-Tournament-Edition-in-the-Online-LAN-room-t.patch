@@ -1,4 +1,4 @@
-From 5f7f70211a68cbdf5d66baee4038717991273378 Mon Sep 17 00:00:00 2001
+From 5320ba9c9c1a1fdb5688151568bc875ea2daf86e Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 13:44:56 +0100
 Subject: [PATCH] Launcher: Tournament Edition in the Online/LAN room (the
@@ -709,10 +709,10 @@ index da007e0..abc217d 100644
      missing = Tr("Press I'M READY, then wait for the host to start.");
    if (missing)
 diff --git a/tools/moderngekko_launcher.cpp b/tools/moderngekko_launcher.cpp
-index 805fe66..cb0d743 100644
+index 41d25a0..313f159 100644
 --- a/tools/moderngekko_launcher.cpp
 +++ b/tools/moderngekko_launcher.cpp
-@@ -3421,6 +3421,7 @@ int main(int argc, char** argv)
+@@ -3893,6 +3893,7 @@ int main(int argc, char** argv)
    moderngekko::frontend::FirewallRule online_firewall;
    double online_addresses_at = -1.0e9;
    std::vector<fs::path> online_savestates;
@@ -720,7 +720,7 @@ index 805fe66..cb0d743 100644
    // Tests (SRNP_ONLINE_AUTO=host|connect, SRNP_ONLINE_READY=1, SRNP_ONLINE_START=<players>): the
    // room without clicks; done once each per room.
    bool online_auto_opened = false;
-@@ -3433,17 +3434,25 @@ int main(int argc, char** argv)
+@@ -3905,17 +3906,25 @@ int main(int argc, char** argv)
        return;
      online_settings.tag = online::CleanTag(online_settings.tag);
      online::SaveSettings(user_directory, online_settings);
@@ -749,7 +749,7 @@ index 805fe66..cb0d743 100644
      online_rules = online_settings.rules;
      online_rules_sent = false;
      online_auto_ready = false;
-@@ -3461,7 +3470,8 @@ int main(int argc, char** argv)
+@@ -3933,7 +3942,8 @@ int main(int argc, char** argv)
        }
        online_info.host_address = "127.0.0.1:" + std::to_string(online_settings.port);
        online_client = std::make_unique<online::Client>("127.0.0.1", online_settings.port,
@@ -759,7 +759,7 @@ index 805fe66..cb0d743 100644
                                                         online_relay->HostKey());
        online_addresses_at = -1.0e9;
        return;
-@@ -3474,7 +3484,9 @@ int main(int argc, char** argv)
+@@ -3946,7 +3956,9 @@ int main(int argc, char** argv)
        port = split->port;
      }
      online_info.host_address = address + ":" + std::to_string(port);
@@ -770,7 +770,7 @@ index 805fe66..cb0d743 100644
    };
    // PLAY page summary, read again whenever the page is opened: the time
    // played changes while the game runs and mods are added by hand.
-@@ -3580,7 +3592,8 @@ int main(int argc, char** argv)
+@@ -4076,7 +4088,8 @@ int main(int argc, char** argv)
  #endif
        std::string online_error;
        game_user_directory =
@@ -780,7 +780,7 @@ index 805fe66..cb0d743 100644
        if (game_user_directory.empty())
        {
          session_error_title = Tr("Launch failed");
-@@ -3592,14 +3605,24 @@ int main(int argc, char** argv)
+@@ -4088,14 +4101,24 @@ int main(int argc, char** argv)
      }
      // UTF-8, as SDL_CreateProcess takes them (the runner reads them back as
      // UTF-8 too, text_paths.hpp).
@@ -808,7 +808,7 @@ index 805fe66..cb0d743 100644
        // The player's mods, as in a game started by PLAY (config.ini says which are on).
        argument_storage.emplace_back("--mods");
        argument_storage.emplace_back(PathText(user_directory / "Mods"));
-@@ -3620,10 +3643,10 @@ int main(int argc, char** argv)
+@@ -4116,10 +4139,10 @@ int main(int argc, char** argv)
                  << ", relay " << relay_address << ", delay " << online_match.delay << " frames\n";
      }
      // With more than one game, the window takes the name of the one chosen.
@@ -822,7 +822,7 @@ index 805fe66..cb0d743 100644
        {
          argument_storage.emplace_back("--title");
          argument_storage.emplace_back(game->title);
-@@ -4498,6 +4521,16 @@ int main(int argc, char** argv)
+@@ -5085,6 +5108,16 @@ int main(int argc, char** argv)
            {
              moderngekko::frontend::ui::OnlineDialogFrom(online_dialog, online_settings);
              online_savestates = PlaySavestates(user_directory);
@@ -839,7 +839,7 @@ index 805fe66..cb0d743 100644
              ImGui::OpenPopup("Online/LAN play##online");
            }
            ImGui::SetItemTooltip("%s", Tr("Up to 8 players, one per computer: host a room or connect "
-@@ -4870,7 +4903,8 @@ int main(int argc, char** argv)
+@@ -5656,7 +5689,8 @@ int main(int argc, char** argv)
            {
              const moderngekko::frontend::ui::OnlineChoice choice =
                  moderngekko::frontend::ui::DrawOnlineDialog(
@@ -849,7 +849,7 @@ index 805fe66..cb0d743 100644
                      fonts.bold, scale, popup_cancel);
              if (choice == moderngekko::frontend::ui::OnlineChoice::Host ||
                  choice == moderngekko::frontend::ui::OnlineChoice::Connect)
-@@ -6396,8 +6430,8 @@ int main(int argc, char** argv)
+@@ -7809,8 +7843,8 @@ int main(int argc, char** argv)
      }
  
      // SR-Source Net Plus, tests: SRNP_ONLINE_AUTO=host|connect opens the room as the Online/LAN play
@@ -860,7 +860,7 @@ index 805fe66..cb0d743 100644
      // host's race.
      if (!online_auto_opened && !fading)
      {
-@@ -6405,8 +6439,10 @@ int main(int argc, char** argv)
+@@ -7818,8 +7852,10 @@ int main(int argc, char** argv)
        if (const char* automatic = std::getenv("SRNP_ONLINE_AUTO");
            automatic && (std::string_view(automatic) == "host" || std::string_view(automatic) == "connect"))
        {
@@ -872,10 +872,10 @@ index 805fe66..cb0d743 100644
          if (const char* address = std::getenv("SRNP_ONLINE_ADDRESS"))
            online_settings.address = address;
          if (const char* tag = std::getenv("SRNP_ONLINE_TAG"))
-@@ -6592,6 +6628,7 @@ int main(int argc, char** argv)
-       if (!start_game(launch_mode, launch_from_black))
+@@ -8129,6 +8165,7 @@ int main(int argc, char** argv)
        {
          result = 1;
+         music.StopLoop(0.2);
 +        std::cout << "launcher: the game did not start: " << session_error << "\n";
          // Online/LAN play: a game that did not start leaves its seat to the AI.
          if (launch_mode == LaunchMode::Online && online_client)

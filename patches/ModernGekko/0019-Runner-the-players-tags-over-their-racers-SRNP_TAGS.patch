@@ -1,7 +1,7 @@
-From 055f6f031d0a57927d2b82428a425c66414dc579 Mon Sep 17 00:00:00 2001
+From bba4026c0dc938931a0c7507fc015d5e4944f295 Mon Sep 17 00:00:00 2001
 From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
 Date: Wed, 25 Nov 2026 14:00:07 +0100
-Subject: [PATCH 19/24] Runner: the players' tags over their racers (SRNP_TAGS)
+Subject: [PATCH] Runner: the players' tags over their racers (SRNP_TAGS)
 
 SRNP_TAGS=TAG0,TAG1,... (seat k = racer k, up to 8 characters, upper
 case) puts each player's tag over the "nP" label of the racer they drive;

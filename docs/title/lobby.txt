@@ -1,0 +1,11 @@
+# The Netplay lobby's scene (ModernGekko's tools/launcher_title_layout.hpp, as
+# layout.txt, with the same pictures): the title screen's white room, leaning
+# a little with the mouse, with the grids of its ceiling and floor running
+# toward the back. The lobby shows the logo beside its card, over NETPLAY.
+size 2560 1440
+
+layer room.png zoom 0 parallax 0.6
+grid 29 11.3 -1490.7 -251.0 4073.7 -251.0 2444.7 232.0 138.3 232.0 move 1.6 colour 40 170 175 115 width 0.025 fade 1 0
+grid 31 10.8 -2278.0 1559.8 4852.0 1559.8 2639.2 1352.0 -65.2 1352.0 move 1.6 colour 40 170 175 100 width 0.025 fade 1 0
+
+title logo.png
