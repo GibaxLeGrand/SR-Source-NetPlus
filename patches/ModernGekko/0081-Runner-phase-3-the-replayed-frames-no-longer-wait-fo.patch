@@ -1,0 +1,317 @@
+From 22f96782a78768f79317cb60d14a6c06b4e98cd5 Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 00:19:48 +0100
+Subject: [PATCH] Runner: phase 3, the replayed frames no longer wait for the
+ retrace; SRNP_COUT
+
+The frame's end calls VIWaitForRetrace (0x80017038) at 0x800061DC. At the race's first frame,
+on the US game, that call goes to a low-memory cave (0x80001E10) that returns at once when the
+flag 0x80001E00 is set: the rollback sets it while it replays frames, and clears it for the
+frame it shows. The call site is patched rather than the function's entry, because the native
+code calls 0x80017038 directly. SRNP_ROLLBACK_ATTENTE=1 keeps the wait (the control).
+
+SRNP_COUT=1 measures the cost: a host hook on VIWaitForRetrace (its range forced to the
+interpreter) splits each frame into its work and its wait, in emulated cycles and in host time,
+for the new frames and the replayed ones apart, printed every 3000 frames.
+
+Measured on 2026-11-30 (5400 rollbacks, a whole race): 29.8 new frames per second instead of
+25.7, and the relay's 99 checksums those of a run without rollbacks. A frame works about 4.5 ms
+out of its 16.7; what remains of the cost is the replayed frames' emulated CPU (not drawing
+them saves about 10%).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/runtime/dolphin_runtime.cpp |   3 +
+ src/runtime/srnp_relay.cpp      |   7 +-
+ src/runtime/srnp_rollback.cpp   | 163 ++++++++++++++++++++++++++++++++
+ src/runtime/srnp_rollback.hpp   |   9 ++
+ 4 files changed, 181 insertions(+), 1 deletion(-)
+
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+index add2454..1b2a0b2 100644
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -1351,6 +1351,9 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+   // SRNP_ROLLBACK_TEST in the racers mode: the sound's gate (srnp_rollback.hpp).
+   for (const std::uint32_t at : srnp::SoundGateHookAddresses())
+     impl->mods->AddHostHook(at, &srnp::SoundGateHook);
++  // SRNP_COUT: the wait for the retrace, for what a frame costs (srnp_rollback.hpp).
++  for (const std::uint32_t at : srnp::CostHookAddresses())
++    impl->mods->AddHostHook(at, &srnp::CostHook);
+   // The mods' hooks into the game's code. StaticRecomp asks them about every
+   // address it runs (a few percent of the CPU thread), so they are only
+   // installed when a mod is loaded (or the runtime hooks): without one,
+diff --git a/src/runtime/srnp_relay.cpp b/src/runtime/srnp_relay.cpp
+index 1dac39d..25e2898 100644
+--- a/src/runtime/srnp_relay.cpp
++++ b/src/runtime/srnp_relay.cpp
+@@ -998,7 +998,8 @@ const char* GameFrameHookFallbackRange()
+   // (with the survey of srnp_rollback.hpp, its wait in low memory too: host hooks are seen there; and the
+   // sound's gate of the rollback test)
+   static const std::string ranges = std::string("805B80CC-805B82D8") + (IdleTestOn() ? ",80001900-80001A00" : "") +
+-                                    (*SoundGateFallbackRange() ? "," : "") + SoundGateFallbackRange();
++                                    (*SoundGateFallbackRange() ? "," : "") + SoundGateFallbackRange() +
++                                    (*CostFallbackRange() ? "," : "") + CostFallbackRange();
+   return ranges.c_str();
+ }
+ 
+@@ -1085,10 +1086,14 @@ void GameFrameHook(CPUState*)
+   // With the relay: a replayed frame of the rollback test gets its inputs again, without the relay and
+   // without counting a frame (srnp_rollback.hpp).
+   if (RollbackTestOn() && RollbackRacersReplayHook())
++  {
++    CostOnFrame(RollbackReplaying());
+     return;
++  }
+   const std::uint64_t frame = s_game_frames.fetch_add(1, std::memory_order_relaxed) + 1;
+   AramDump(frame);
+   RelayStep(frame);
++  CostOnFrame(RollbackTestOn() && RollbackReplaying());  // (SRNP_COUT)
+ }
+ 
+ std::uint64_t RelayGameFrames()
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+index aafb2ca..6df3136 100644
+--- a/src/runtime/srnp_rollback.cpp
++++ b/src/runtime/srnp_rollback.cpp
+@@ -16,6 +16,7 @@
+ #include <string>
+ #include <vector>
+ 
++#include "Core/CoreTiming.h"
+ #include "Core/HW/Memmap.h"
+ #include "Core/HW/VideoInterface.h"
+ #include "Core/PowerPC/JitInterface.h"
+@@ -909,6 +910,153 @@ void SoundGateHook(CPUState* state)
+     SoundBack(state);
+ }
+ 
++// --- Replayed frames without the wait for the retrace (srnp_rollback.hpp) ---
++namespace
++{
++// The frame's end (0x8000610C) waits for the next retrace: 0x800061DC bl VIWaitForRetrace (0x80017038); a
++// replayed frame need not. That call goes to a few words in low memory instead: if the flag (written by the
++// host at each loop head: is the frame about to run a replayed one) is set, return at once; else on to
++// VIWaitForRetrace. (Its own first word, changed, was not seen: the frame's end calls it from native code;
++// the frame's end itself is called from the loop, in the interpreter, which sees a changed word.) The retrace
++// counter (0x8021BB6C) is not put back by the rollback (the interrupts write it): the frames' copy of it
++// (0x8021BB70) is the only game word that sees the difference.
++constexpr std::uint32_t kWaitAt = 0x80017038u, kWaitSite = 0x800061DCu, kWaitCall = 0x48010E5Du;  // bl 0x80017038
++constexpr std::uint32_t kNoWaitFlag = 0x80001E00u, kNoWaitCave = 0x80001E10u;
++struct NoWait
++{
++  bool tried = false, installed = false;
++};
++NoWait nw;
++bool NoWaitWanted()
++{
++  static const bool on = [] {
++    const char* v = std::getenv("SRNP_ROLLBACK_ATTENTE");
++    return !(v && *v == '1');
++  }();
++  return on;
++}
++void InstallNoWait()
++{
++  if (CurrentGame() != Game::Riders || ReadGuest32(kWaitSite) != kWaitCall)
++  {
++    std::fprintf(stderr, "[srnp rollback] the replayed frames wait for the retrace (%s, 0x%08X holds %08X)\n", GameName(),
++                 kWaitSite, ReadGuest32(kWaitSite));
++    return;
++  }
++  const std::uint32_t cave[] = {
++      0x3D608000u,                               // lis r11, 0x8000
++      0x818B0000u | (kNoWaitFlag & 0xFFFFu),     // lwz r12, flag(r11)
++      0x2C0C0000u,                               // cmpwi r12, 0
++      0x41820008u,                               // beq +8
++      0x4E800020u,                               // blr: a replayed frame does not wait
++      0x48000000u | ((kWaitAt - (kNoWaitCave + 20u)) & 0x03FFFFFCu),  // b VIWaitForRetrace (LR: the frame's end)
++  };
++  WriteGuest32(kNoWaitFlag, 0);
++  for (std::size_t i = 0; i < std::size(cave); ++i)
++    WriteGuest32(kNoWaitCave + 4u * static_cast<std::uint32_t>(i), cave[i]);
++  auto& jit = Core::System::GetInstance().GetJitInterface();
++  jit.InvalidateICache(kNoWaitFlag, 0x40, true);
++  WriteGuest32(kWaitSite, 0x48000001u | ((kNoWaitCave - kWaitSite) & 0x03FFFFFCu));  // bl the cave
++  jit.InvalidateICache(kWaitSite, 4, true);
++  nw.installed = true;
++  std::fprintf(stderr, "[srnp rollback] the replayed frames do not wait for the retrace (VIWaitForRetrace returns at once)\n");
++}
++void SetNoWait(bool replayed)
++{
++  if (nw.installed)
++    WriteGuest32(kNoWaitFlag, replayed ? 1u : 0u);
++}
++}  // namespace
++
++// --- SRNP_COUT: what a frame costs (srnp_rollback.hpp) ---
++namespace
++{
++struct CostSide
++{
++  std::uint64_t frames = 0, work_cycles = 0, waits = 0, frame_cycles = 0;
++  double work_ms = 0, frame_ms = 0;
++};
++struct Cost
++{
++  bool head_seen = false, waited = false, replayed = false;
++  std::uint64_t head_cycles = 0;
++  std::chrono::steady_clock::time_point head_wall;
++  CostSide side[2];  // new frames, replayed frames
++  std::uint64_t heads = 0;
++};
++Cost cost;
++bool CostWanted()
++{
++  static const bool on = [] {
++    const char* v = std::getenv("SRNP_COUT");
++    return v && *v == '1';
++  }();
++  return on;
++}
++}  // namespace
++
++std::vector<std::uint32_t> CostHookAddresses()
++{
++  if (!CostWanted() || CurrentGame() != Game::Riders)
++    return {};
++  return {0x80017038u};  // VIWaitForRetrace
++}
++
++const char* CostFallbackRange()
++{
++  return CostWanted() && CurrentGame() == Game::Riders ? "80017038-8001708C" : "";
++}
++
++void CostHook(CPUState*)
++{
++  if (!cost.head_seen || cost.waited)
++    return;
++  cost.waited = true;
++  CostSide& c = cost.side[cost.replayed ? 1 : 0];
++  c.work_cycles += Core::System::GetInstance().GetCoreTiming().GetTicks() - cost.head_cycles;
++  c.work_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cost.head_wall).count();
++  ++c.waits;
++}
++
++void CostOnFrame(bool replayed)
++{
++  if (!CostWanted())
++    return;
++  const auto now = std::chrono::steady_clock::now();
++  const std::uint64_t ticks = Core::System::GetInstance().GetCoreTiming().GetTicks();
++  if (cost.head_seen)
++  {
++    CostSide& c = cost.side[cost.replayed ? 1 : 0];
++    ++c.frames;
++    c.frame_ms += std::chrono::duration<double, std::milli>(now - cost.head_wall).count();
++    c.frame_cycles += ticks - cost.head_cycles;
++  }
++  cost.head_seen = true;
++  cost.waited = false;
++  cost.replayed = replayed;
++  cost.head_cycles = ticks;
++  cost.head_wall = now;
++  if (++cost.heads % 3000 != 0)
++    return;
++  for (int k = 0; k < 2; ++k)
++  {
++    const CostSide& c = cost.side[k];
++    if (c.frames == 0)
++      continue;
++    const double n = static_cast<double>(c.frames);
++    // (486 MHz: the GameCube's CPU)
++    std::fprintf(stderr,
++                 "[srnp cost] %s frames: %llu; to the first wait for the retrace: %.2f ms of emulated time, %.2f ms "
++                 "real (in %llu of them); a whole frame: %.2f ms real, %.2f ms of emulated time\n",
++                 k == 0 ? "new" : "replayed", static_cast<unsigned long long>(c.frames),
++                 static_cast<double>(c.work_cycles) / 486000.0 / std::max<double>(1.0, static_cast<double>(c.waits)),
++                 c.work_ms / std::max<double>(1.0, static_cast<double>(c.waits)), static_cast<unsigned long long>(c.waits),
++                 c.frame_ms / n, static_cast<double>(c.frame_cycles) / 486000.0 / n);
++  }
++  cost.side[0] = {};
++  cost.side[1] = {};
++}
++
+ // --- The rollback test in the racers mode (srnp_rollback.hpp: with a relay) ---
+ namespace
+ {
+@@ -926,6 +1074,11 @@ struct Racers
+ Racers rr;
+ }  // namespace
+ 
++bool RollbackReplaying()
++{
++  return rr.replaying;
++}
++
+ bool RollbackRacersReplayHook()
+ {
+   if (!rr.replaying)
+@@ -935,6 +1088,7 @@ bool RollbackRacersReplayHook()
+   ReplayRelayPads(rr.pads[slot]);  // the frame's inputs again, as the relay's step gave them
+   rr.at = k;
+   SoundFrameBegin(k, k != rr.target);  // (the frame the replay comes back to runs now for the first time)
++  SetNoWait(k != rr.target);
+   if (k == rr.target)
+   {
+     rr.replaying = false;
+@@ -977,6 +1131,12 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+     sg.tried = true;
+     InstallSoundGate();
+   }
++  // (and from then on, the replayed frames without the wait for the retrace; SRNP_ROLLBACK_ATTENTE=1: with it)
++  if (racing && !nw.tried && NoWaitWanted())
++  {
++    nw.tried = true;
++    InstallNoWait();
++  }
+   if (rr.rollbacks == 0 && frame % 1200 == 0)
+     SoundReport();  // (without rollbacks yet: the calls recorded)
+   if (frame == rr.newest)
+@@ -998,6 +1158,7 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+   {
+     rr.racing_since = 0;
+     SoundFrameBegin(frame, false);
++    SetNoWait(false);
+     return;
+   }
+   if (rr.racing_since == 0)
+@@ -1008,12 +1169,14 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+   if (frame < rr.racing_since + c.warmup || frame % static_cast<std::uint64_t>(c.every) != 0)
+   {
+     SoundFrameBegin(frame, false);
++    SetNoWait(false);
+     return;
+   }
+   const std::uint64_t back = frame - static_cast<std::uint64_t>(depth);
+   Restore(back % kSlots);
+   RestoreRacersHost(rr.host[back % kSlots]);
+   SoundFrameBegin(back, true);
++  SetNoWait(true);
+   rr.replaying = true;
+   rr.at = back;
+   rr.target = frame;
+diff --git a/src/runtime/srnp_rollback.hpp b/src/runtime/srnp_rollback.hpp
+index f0c92df..3ef8c33 100644
+--- a/src/runtime/srnp_rollback.hpp
++++ b/src/runtime/srnp_rollback.hpp
+@@ -59,6 +59,15 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<std::array<s
+ // without the gate nor rollbacks; 246149 calls not made again in the replays, 534 made by a replay alone;
+ // the racers' sound handles different after 4 rollbacks at most, 34 without the gate.) The gate's two host
+ // hooks (none when off) and its range for the forced fallback (where host hooks are seen).
++// SRNP_COUT=1 (Sonic Riders US): what a frame costs. At each loop head (CostOnFrame: is the frame about to
++// run a replayed one), and at VIWaitForRetrace (CostHook): the emulated CPU time from the loop head to the
++// first wait for the retrace, its real time, and a whole frame's real time, for the new and the replayed
++// frames, written every 3000 frames.
++bool RollbackReplaying();
++std::vector<std::uint32_t> CostHookAddresses();
++const char* CostFallbackRange();
++void CostHook(CPUState* state);
++void CostOnFrame(bool replayed);
+ std::vector<std::uint32_t> SoundGateHookAddresses();
+ const char* SoundGateFallbackRange();
+ void SoundGateHook(CPUState* state);
+-- 
+2.34.1.windows.1
+

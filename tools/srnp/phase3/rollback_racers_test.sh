@@ -35,6 +35,8 @@ cp -a "$W/userdir_modele" "$RUN/userdir"
 sed -i 's/^\[Interface\]$/[Interface]\nUsePanicHandlers = False/' "$RUN/userdir/Config/Dolphin.ini"
 sed -i "s/^\[Core\]\$/[Core]\nEmulationSpeed = ${VITESSE:-0.0}/" "$RUN/userdir/Config/Dolphin.ini"
 grep -q "^\[Core\]" "$RUN/userdir/Config/Dolphin.ini" || printf '[Core]\nEmulationSpeed = %s\n' "${VITESSE:-0.0}" >> "$RUN/userdir/Config/Dolphin.ini"
+# GFX=Null : le backend vidéo sans rendu (mesure du coût du dessin)
+GFXOPT=(); [[ -n "${GFX:-}" ]] && GFXOPT=(--graphics "$GFX")
 "$PY" -I "$RELAIS" --sieges 1 --port 7845 --journal "$(w "$RUN/relais.log")" > "$RUN/relais.out" 2>&1 &
 RPID=$!
 sleep 1
@@ -46,7 +48,7 @@ RB="${ROLLBACK:-1:1-12}"; [[ "$RB" == non ]] && RB=""   # ROLLBACK=non : le tém
    SRNP_ROLLBACK_TEST="$RB" SRNP_ROLLBACK_RANGES="${RANGES:-$RANGES_DEF}" \
    SRNP_ROLLBACK_MARKS="$(w "$RUN/marques.tsv")" SRNP_ROLLBACK_WARMUP="${WARMUP:-120}" MODERNGEKKO_STATICRECOMP=1 \
    ./moderngekko-run.exe --game "$(w "$JEU_DIR")" --user-dir "$(w "$RUN/userdir")" \
-   --automation-dir "$(w "$RUN/auto")" --mute --no-mods --load-state "$(w "$ETAT")" \
+   --automation-dir "$(w "$RUN/auto")" "${GFXOPT[@]}" --mute --no-mods --load-state "$(w "$ETAT")" \
    --module "$(w "$MODULE")" > "$RUN/runner.log" 2>&1) &
 echo "$(date +%T) relais et runner lancés ($RUN)"
 T0=$SECONDS
