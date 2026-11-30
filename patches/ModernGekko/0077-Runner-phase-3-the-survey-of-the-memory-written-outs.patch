@@ -1,0 +1,426 @@
+From 874498009ba2991c22cff439f9c94022adf9e87c Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 17:57:01 +0100
+Subject: [PATCH] Runner: phase 3, the survey of the memory written outside the
+ frame (SRNP_IDLE_TEST), word-level marks, ranges from a file
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/runtime/dolphin_runtime.cpp |   4 +
+ src/runtime/srnp_relay.cpp      |  12 +-
+ src/runtime/srnp_rollback.cpp   | 263 ++++++++++++++++++++++++++++++--
+ src/runtime/srnp_rollback.hpp   |  16 ++
+ 4 files changed, 282 insertions(+), 13 deletions(-)
+
+diff --git a/src/runtime/dolphin_runtime.cpp b/src/runtime/dolphin_runtime.cpp
+index 2a3084d..aafa7ad 100644
+--- a/src/runtime/dolphin_runtime.cpp
++++ b/src/runtime/dolphin_runtime.cpp
+@@ -19,6 +19,7 @@
+ #include "srnp_labels.hpp"
+ #include "srnp_racers.hpp"
+ #include "srnp_relay.hpp"
++#include "srnp_rollback.hpp"
+ #include "Core/HW/GBACore.h"
+ #include "Core/HW/GCPad.h"
+ #include "Core/HW/SI/SI_Device.h"
+@@ -1344,6 +1345,9 @@ RuntimeCreateResult Runtime::Create(RuntimeConfig config) {
+   // SRNP_TRACE: which racer takes a path of the game's code (srnp_racers.hpp).
+   for (const std::uint32_t at : srnp::TraceAddresses())
+     impl->mods->AddHostHook(at, &srnp::TraceHook);
++  // SRNP_IDLE_TEST: the end of the wait (srnp_rollback.hpp).
++  if (const std::uint32_t at = srnp::IdleHookAddress())
++    impl->mods->AddHostHook(at, &srnp::IdleHook);
+   // The mods' hooks into the game's code. StaticRecomp asks them about every
+   // address it runs (a few percent of the CPU thread), so they are only
+   // installed when a mod is loaded (or the runtime hooks): without one,
+diff --git a/src/runtime/srnp_relay.cpp b/src/runtime/srnp_relay.cpp
+index 95c825d..7f506ec 100644
+--- a/src/runtime/srnp_relay.cpp
++++ b/src/runtime/srnp_relay.cpp
+@@ -984,7 +984,10 @@ const char* GameFrameHookFallbackRange()
+ {
+   // Tournament Edition's main loop (head 0x8027B934, its function 0x8027B7D8-0x8027B984: found on
+   // 2026-11-26 by the calls it makes, those of the US loop; TE adds two).
+-  return CurrentGame() == Game::TE ? "8027B7D8-8027B984" : "805B80CC-805B82D8";
++  if (CurrentGame() == Game::TE)
++    return "8027B7D8-8027B984";
++  // (with the survey of srnp_rollback.hpp, its wait in low memory too: host hooks are seen there)
++  return IdleTestOn() ? "805B80CC-805B82D8,80001900-80001A00" : "805B80CC-805B82D8";
+ }
+ 
+ std::uint32_t GameFrameHookAddress()
+@@ -997,7 +1000,7 @@ std::uint32_t GameFrameHookAddress()
+     const char* hook = std::getenv("SRNP_CROCHET");
+     const bool off = hook && *hook == '0';
+     // (or for the rollback test of phase 3, without a relay: srnp_rollback.hpp)
+-    return ((set("SRNP_RELAY") && set("SRNP_RACERS")) || set("SRNP_ROLLBACK_TEST")) &&
++    return ((set("SRNP_RELAY") && set("SRNP_RACERS")) || set("SRNP_ROLLBACK_TEST") || set("SRNP_IDLE_TEST")) &&
+                    set("MODERNGEKKO_STATICRECOMP") && !off
+                ? At(0x805B8290u)
+                : 0u;
+@@ -1055,6 +1058,11 @@ void GameFrameHook(CPUState*)
+     RollbackTestOnFrame();
+     return;
+   }
++  if (IdleTestOn())  // phase 3's survey of the memory the frame does not write
++  {
++    IdleTestOnFrame();
++    return;
++  }
+   const std::uint64_t frame = s_game_frames.fetch_add(1, std::memory_order_relaxed) + 1;
+   AramDump(frame);
+   RelayStep(frame);
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+index 60fafad..6b702e3 100644
+--- a/src/runtime/srnp_rollback.cpp
++++ b/src/runtime/srnp_rollback.cpp
+@@ -18,6 +18,7 @@
+ 
+ #include "Core/HW/Memmap.h"
+ #include "Core/HW/VideoInterface.h"
++#include "Core/PowerPC/JitInterface.h"
+ #include "Core/System.h"
+ #include "VideoCommon/CommandProcessor.h"
+ 
+@@ -63,10 +64,25 @@ const Settings& Config()
+       c.warmup = std::strtoull(w, nullptr, 10);
+     if (const char* i = std::getenv("SRNP_ROLLBACK_INPUT"); i && std::string(i) == "neutre")
+       c.neutral = true;
+-    if (const char* r = std::getenv("SRNP_ROLLBACK_RANGES"); r && *r)
++    // (@<file>: the ranges in that file, for lists longer than the environment takes)
++    std::string ranges_text;
++    if (const char* r = std::getenv("SRNP_ROLLBACK_RANGES"); r && *r == '@')
++    {
++      if (std::FILE* f = std::fopen(r + 1, "rb"))
++      {
++        char buffer[4096];
++        std::size_t n;
++        while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0)
++          ranges_text.append(buffer, n);
++        std::fclose(f);
++      }
++    }
++    else if (r && *r)
++      ranges_text = r;
++    if (!ranges_text.empty())
+     {
+       c.custom_ranges = true;
+-      for (const char* p = r; p && *p;)
++      for (const char* p = ranges_text.c_str(); p && *p;)
+       {
+         char* end = nullptr;
+         const unsigned long a = std::strtoul(p, &end, 16);
+@@ -238,6 +254,11 @@ bool Compare(std::size_t slot, std::uint64_t frame, int depth)
+         continue;
+       total += n;
+       const std::uint32_t address = (r.cache ? 0xE0000000u : 0x80000000u) + r.start + i;
++      // SRNP_ROLLBACK_MARKS: the words that differ (4 bytes: the small data's variables are 8 at most)
++      if (!s.marks_path.empty() && !r.cache)
++        for (std::uint32_t k = 0; k + 4 <= n; k += 4)
++          if (std::memcmp(first + i + k, now + i + k, 4) != 0)
++            ++s.marks[address + k];
+       if (!gaps.empty() && gaps.back().address + gaps.back().size == address && gaps.back().cache == r.cache)
+       {
+         gaps.back().size += n;
+@@ -254,13 +275,6 @@ bool Compare(std::size_t slot, std::uint64_t frame, int depth)
+     }
+     first += r.size;
+   }
+-  // SRNP_ROLLBACK_MARKS=<file>: every block that ever differed after a replay, kept and written out now and
+-  // then (the memory the game's frames do not decide alone: interrupts, threads, the hardware).
+-  if (!s.marks_path.empty())
+-    for (const Gap& g : gaps)
+-      if (!g.cache)
+-        for (std::uint32_t a = g.address; a < g.address + g.size; a += 32)
+-          ++s.marks[a];
+   if (gaps.empty())
+     return true;
+   // What counts is the memory put back: the rest (only compared) is told apart. Of what is put back, the
+@@ -414,14 +428,14 @@ void RollbackTestOnFrame()
+         {
+           if (a1 != 0 && a == a1)
+           {
+-            a1 += 32;
++            a1 += 4;
+             most = std::max(most, n);
+             continue;
+           }
+           if (a1 != 0)
+             std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
+           a0 = a;
+-          a1 = a + 32;
++          a1 = a + 4;
+           most = n;
+         }
+         if (a1 != 0)
+@@ -440,4 +454,231 @@ void RollbackTestOnFrame()
+   SetPortPad(0, InputOf(s.next));
+   ++s.next;
+ }
++
++// --- SRNP_IDLE_TEST (srnp_rollback.hpp) ---
++namespace
++{
++constexpr std::uint32_t kCave = 0x80001900u, kWaitFlag = 0x800019F0u;
++constexpr std::uint32_t kCaveEnd = kCave + 0x3C;     // the hook: the wait is over
++constexpr std::uint32_t kLoopHead = 0x805B8290u;     // bl 0x80006778 (the pads), the frame hook's place
++constexpr std::uint32_t kPads = 0x80006778u, kWaitRetrace = 0x80017038u;  // VIWaitForRetrace (signature)
++
++struct Idle
++{
++  bool parsed = false, on = false, installed = false;
++  int every = 30, retraces = 4;
++  std::uint64_t frames = 0, waits = 0;
++  std::vector<std::pair<std::uint32_t, std::uint32_t>> ranges;  // guest [start, end)
++  std::vector<std::uint8_t> before;
++  bool waiting = false;
++  std::string marks_path;
++  std::map<std::uint32_t, std::uint32_t> marks;
++};
++Idle idle;
++
++void ParseIdle()
++{
++  if (idle.parsed)
++    return;
++  idle.parsed = true;
++  const char* v = std::getenv("SRNP_IDLE_TEST");
++  if (!v || !*v)
++    return;
++  int every = 30, retraces = 4;
++  std::sscanf(v, "%d:%d", &every, &retraces);
++  idle.every = std::max(1, every);
++  idle.retraces = std::clamp(retraces, 1, 60);
++  idle.on = true;
++  if (const char* m = std::getenv("SRNP_IDLE_MARKS"))
++    idle.marks_path = m;
++}
++
++std::uint32_t BlWord(std::uint32_t from, std::uint32_t to)
++{
++  return 0x48000001u | ((to - from) & 0x03FFFFFCu);
++}
++std::uint32_t BWord(std::uint32_t from, std::uint32_t to)
++{
++  return 0x48000000u | ((to - from) & 0x03FFFFFCu);
++}
++
++void PutWord(std::uint32_t address, std::uint32_t word)
++{
++  std::uint8_t* p = Core::System::GetInstance().GetMemory().GetRAM() + (address - 0x80000000u);
++  p[0] = static_cast<std::uint8_t>(word >> 24);
++  p[1] = static_cast<std::uint8_t>(word >> 16);
++  p[2] = static_cast<std::uint8_t>(word >> 8);
++  p[3] = static_cast<std::uint8_t>(word);
++}
++std::uint32_t GetWord(std::uint32_t address)
++{
++  const std::uint8_t* p = Core::System::GetInstance().GetMemory().GetRAM() + (address - 0x80000000u);
++  return (std::uint32_t{p[0]} << 24) | (std::uint32_t{p[1]} << 16) | (std::uint32_t{p[2]} << 8) | p[3];
++}
++
++// The wait: if the flag (retraces left) is not 0, VIWaitForRetrace until it is; then the pads' function, as
++// the loop's head would have called it (a tail call: it returns to the loop).
++void InstallIdle()
++{
++  const std::uint32_t cave[] = {
++      0x3C608000u, 0x800319F0u,         // lis r3, 0x8000; lwz r0, 0x19F0(r3)
++      0x2C000000u, 0x4182003Cu,         // cmpwi r0, 0; beq done
++      0x9421FFF0u, 0x7C0802A6u, 0x90010014u,  // the frame
++      0x3C608000u, 0x808319F0u,         // loop: lis r3, 0x8000; lwz r4, 0x19F0(r3)
++      0x2C040000u, 0x41820014u,         // cmpwi r4, 0; beq out
++      0x3884FFFFu, 0x908319F0u,         // addi r4, r4, -1; stw r4, 0x19F0(r3)
++      BlWord(kCave + 0x34, kWaitRetrace),  // bl VIWaitForRetrace
++      0x4BFFFFE4u,                      // b loop
++      0x80010014u, 0x7C0803A6u, 0x38210010u,  // out (the hook): the frame back
++      BWord(kCave + 0x48, kPads)};      // done: b the pads' function
++  for (std::size_t i = 0; i < std::size(cave); ++i)
++    PutWord(kCave + 4u * static_cast<std::uint32_t>(i), cave[i]);
++  PutWord(kWaitFlag, 0);
++  const std::uint32_t original = BlWord(kLoopHead, kPads);
++  if (GetWord(kLoopHead) != original)
++  {
++    std::fprintf(stderr, "[srnp idle] the loop's head holds %08X, not bl 0x80006778: off\n", GetWord(kLoopHead));
++    idle.on = false;
++    return;
++  }
++  PutWord(kLoopHead, BlWord(kLoopHead, kCave));
++  auto& jit = Core::System::GetInstance().GetJitInterface();
++  jit.InvalidateICache(kCave, 0x50, true);
++  jit.InvalidateICache(kLoopHead, 4, true);
++  // what is compared: low memory, the DOL's data and BSS, the heap below the REL, the REL's data and BSS and
++  // the heaps (less the GPU's FIFO)
++  auto& system = Core::System::GetInstance();
++  const auto& fifo = system.GetCommandProcessor().GetFifo();
++  const std::uint32_t fb = (fifo.CPBase.load() & 0x01FFFFFFu) | 0x80000000u;
++  const std::uint32_t fe = ((fifo.CPEnd.load() & 0x01FFFFFFu) | 0x80000000u) + 32u;
++  const std::vector<std::pair<std::uint32_t, std::uint32_t>> all = {
++      {0x80000000u, 0x80003100u}, {0x800E2F20u, 0x8021CFA4u}, {0x8022CFC0u, 0x803FBD00u}, {0x805BCE98u, 0x81800000u}};
++  for (const auto& [a, b] : all)
++  {
++    if (fe > a && fb < b)
++    {
++      if (fb > a)
++        idle.ranges.emplace_back(a, fb);
++      if (fe < b)
++        idle.ranges.emplace_back(fe, b);
++    }
++    else
++      idle.ranges.emplace_back(a, b);
++  }
++  std::size_t bytes = 0;
++  for (const auto& [a, b] : idle.ranges)
++    bytes += b - a;
++  idle.before.assign(bytes, 0);
++  idle.installed = true;
++  std::fprintf(stderr, "[srnp idle] every %d frames, %d retraces of waiting; %zu bytes compared\n", idle.every,
++               idle.retraces, bytes);
++}
++
++void WriteIdleMarks()
++{
++  if (idle.marks_path.empty())
++    return;
++  std::FILE* f = std::fopen(idle.marks_path.c_str(), "w");
++  if (!f)
++    return;
++  std::uint32_t a0 = 0, a1 = 0, most = 0;
++  for (const auto& [a, n] : idle.marks)
++  {
++    if (a1 != 0 && a == a1)
++    {
++      a1 += 4;
++      most = std::max(most, n);
++      continue;
++    }
++    if (a1 != 0)
++      std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
++    a0 = a;
++    a1 = a + 4;
++    most = n;
++  }
++  if (a1 != 0)
++    std::fprintf(f, "%08X\t%08X\t%u\n", a0, a1, most);
++  std::fclose(f);
++}
++}  // namespace
++
++bool IdleTestOn()
++{
++  ParseIdle();
++  return idle.on;
++}
++
++std::uint32_t IdleHookAddress()
++{
++  ParseIdle();
++  return idle.on ? kCaveEnd : 0u;
++}
++
++const char* IdleFallbackRange()
++{
++  return "80001900-80001A00";
++}
++
++void IdleTestOnFrame()
++{
++  ParseIdle();
++  if (!idle.on)
++    return;
++  if (!idle.installed)
++  {
++    if (CurrentGame() != Game::Riders)
++    {
++      std::fprintf(stderr, "[srnp idle] Sonic Riders US only for now: off\n");
++      idle.on = false;
++      return;
++    }
++    InstallIdle();
++    if (!idle.on)
++      return;
++  }
++  ++idle.frames;
++  if (idle.waiting || idle.frames % static_cast<std::uint64_t>(idle.every) != 0)
++    return;
++  // the memory before the wait, and the wait asked for
++  const std::uint8_t* ram = Core::System::GetInstance().GetMemory().GetRAM();
++  std::uint8_t* to = idle.before.data();
++  for (const auto& [a, b] : idle.ranges)
++  {
++    std::memcpy(to, ram + (a - 0x80000000u), b - a);
++    to += b - a;
++  }
++  PutWord(kWaitFlag, static_cast<std::uint32_t>(idle.retraces));
++  idle.waiting = true;
++}
++
++void IdleHook(CPUState*)
++{
++  if (!idle.waiting)
++    return;
++  idle.waiting = false;
++  ++idle.waits;
++  const std::uint8_t* ram = Core::System::GetInstance().GetMemory().GetRAM();
++  const std::uint8_t* from = idle.before.data();
++  std::size_t changed = 0;
++  for (const auto& [a, b] : idle.ranges)
++  {
++    const std::uint8_t* now = ram + (a - 0x80000000u);
++    for (std::uint32_t i = 0; i < b - a; i += 4)
++    {
++      const std::uint32_t n = std::min<std::uint32_t>(4, b - a - i);
++      if (std::memcmp(from + i, now + i, n) != 0)
++      {
++        ++idle.marks[a + i];
++        changed += n;
++      }
++    }
++    from += b - a;
++  }
++  if (idle.waits <= 3 || idle.waits % 20 == 0)
++    std::fprintf(stderr, "[srnp idle] wait %llu (frame %llu): %zu bytes changed meanwhile; %zu blocks so far\n",
++                 static_cast<unsigned long long>(idle.waits), static_cast<unsigned long long>(idle.frames), changed,
++                 idle.marks.size());
++  if (idle.waits % 10 == 0)
++    WriteIdleMarks();
++}
+ }  // namespace srnp
+diff --git a/src/runtime/srnp_rollback.hpp b/src/runtime/srnp_rollback.hpp
+index 33544dc..cddafd7 100644
+--- a/src/runtime/srnp_rollback.hpp
++++ b/src/runtime/srnp_rollback.hpp
+@@ -14,14 +14,30 @@
+ // DOL's data and BSS and the memory from the end of the main thread's stack to the end of MEM1, less the
+ // REL's code, the GPU's FIFO and the shown XFB, and the locked cache. SRNP_ROLLBACK_WARMUP=<frames> (120):
+ // new frames before the first rollback.
++//
++// SRNP_IDLE_TEST=<every>:<retraces> (the same conditions): what the memory does while the game's frame does
++// not run. Every <every> frames, at the loop's head, the main thread goes to a few words of ours in low
++// memory (0x80001900) that wait <retraces> retraces (VIWaitForRetrace) before the frame goes on: meanwhile
++// only the interrupts, the other threads and the alarms run. The memory is copied before the wait and
++// compared after it (a hook at the end of the wait): every block that changed is the system's, not the
++// frame's. SRNP_IDLE_MARKS=<file>: the blocks, written every 300 frames (as SRNP_ROLLBACK_MARKS).
+ #pragma once
+ 
+ #include <cstdint>
+ 
++#include "moderngekko/cpu_state.h"
++
+ namespace srnp
+ {
+ // SRNP_ROLLBACK_TEST is set (and the frame hook is on for it).
+ bool RollbackTestOn();
+ // At the frame hook, instead of the relay's step.
+ void RollbackTestOnFrame();
++// SRNP_IDLE_TEST is set; at the frame hook; the hook at the end of the wait (0 when off) and its code's
++// range for the forced fallback (where host hooks are seen).
++bool IdleTestOn();
++void IdleTestOnFrame();
++std::uint32_t IdleHookAddress();
++const char* IdleFallbackRange();
++void IdleHook(CPUState* state);
+ }  // namespace srnp
+-- 
+2.34.1.windows.1
+
