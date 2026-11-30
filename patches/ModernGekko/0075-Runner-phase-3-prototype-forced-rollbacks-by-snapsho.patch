@@ -1,0 +1,522 @@
+From c637e73b4dbff10b784641c568e640c17914fc1c Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 16:14:18 +0100
+Subject: [PATCH] Runner: phase 3 prototype, forced rollbacks by snapshots at
+ the main loop's head (SRNP_ROLLBACK_TEST)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt                |   1 +
+ src/runtime/srnp_relay.cpp    |  15 +-
+ src/runtime/srnp_relay.hpp    |   3 +
+ src/runtime/srnp_rollback.cpp | 395 ++++++++++++++++++++++++++++++++++
+ src/runtime/srnp_rollback.hpp |  27 +++
+ 5 files changed, 440 insertions(+), 1 deletion(-)
+ create mode 100644 src/runtime/srnp_rollback.cpp
+ create mode 100644 src/runtime/srnp_rollback.hpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 59e9422..5f89d27 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -461,6 +461,7 @@ if(MODERNGEKKO_ENABLE_DOLPHIN_RUNTIME)
+         src/runtime/mod_hud.cpp
+         src/runtime/srnp_relay.cpp
+         src/runtime/srnp_racers.cpp
++        src/runtime/srnp_rollback.cpp
+         src/runtime/srnp_labels.cpp
+         src/runtime/srnp_waiting_screen.cpp
+         src/runtime/srnp_game_textures.cpp
+diff --git a/src/runtime/srnp_relay.cpp b/src/runtime/srnp_relay.cpp
+index 03a4481..95c825d 100644
+--- a/src/runtime/srnp_relay.cpp
++++ b/src/runtime/srnp_relay.cpp
+@@ -31,6 +31,7 @@
+ #include "srnp_game.hpp"
+ #include "srnp_labels.hpp"
+ #include "srnp_racers.hpp"
++#include "srnp_rollback.hpp"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -995,7 +996,9 @@ std::uint32_t GameFrameHookAddress()
+     };
+     const char* hook = std::getenv("SRNP_CROCHET");
+     const bool off = hook && *hook == '0';
+-    return set("SRNP_RELAY") && set("SRNP_RACERS") && set("MODERNGEKKO_STATICRECOMP") && !off
++    // (or for the rollback test of phase 3, without a relay: srnp_rollback.hpp)
++    return ((set("SRNP_RELAY") && set("SRNP_RACERS")) || set("SRNP_ROLLBACK_TEST")) &&
++                   set("MODERNGEKKO_STATICRECOMP") && !off
+                ? At(0x805B8290u)
+                : 0u;
+   }();
+@@ -1040,8 +1043,18 @@ void AramDump(std::uint64_t frame)
+   }
+ }
+ 
++void SetPortPad(int port, const std::array<std::uint8_t, 8>& pad)
++{
++  ApplyPad(port, pad);
++}
++
+ void GameFrameHook(CPUState*)
+ {
++  if (RollbackTestOn())  // phase 3's test: no relay (srnp_rollback.hpp)
++  {
++    RollbackTestOnFrame();
++    return;
++  }
+   const std::uint64_t frame = s_game_frames.fetch_add(1, std::memory_order_relaxed) + 1;
+   AramDump(frame);
+   RelayStep(frame);
+diff --git a/src/runtime/srnp_relay.hpp b/src/runtime/srnp_relay.hpp
+index 992eb71..ba52e87 100644
+--- a/src/runtime/srnp_relay.hpp
++++ b/src/runtime/srnp_relay.hpp
+@@ -78,6 +78,9 @@ bool RulesRowSelected();  // the cursor is on that row
+ // steps at each present instead (no relay or no racers mode, the JIT64, or SRNP_CROCHET=0).
+ std::uint32_t GameFrameHookAddress();
+ void GameFrameHook(CPUState* state);
++// The emulated GameCube pad of a port (0-3) given an input (the relay's 8 bytes: buttons high, low, stick
++// x, y, C-stick x, y, L, R), through Dolphin's input overrider.
++void SetPortPad(int port, const std::array<std::uint8_t, 8>& pad);
+ // The main loop's whole function, to run in the interpreter while the hook is in place: StaticRecomp's
+ // native code loops inside a function without going back to its dispatcher, where hooks are seen.
+ const char* GameFrameHookFallbackRange();
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+new file mode 100644
+index 0000000..0f72aeb
+--- /dev/null
++++ b/src/runtime/srnp_rollback.cpp
+@@ -0,0 +1,395 @@
++// SR-Source Net Plus, phase 3 prototype: forced rollbacks in one runner (srnp_rollback.hpp).
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "srnp_rollback.hpp"
++#include "srnp_game.hpp"
++#include "srnp_racers.hpp"
++#include "srnp_relay.hpp"
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <vector>
++
++#include "Core/HW/Memmap.h"
++#include "Core/HW/VideoInterface.h"
++#include "Core/System.h"
++#include "VideoCommon/CommandProcessor.h"
++
++namespace srnp
++{
++namespace
++{
++// A piece of the copied memory: guest RAM (offset from 0x80000000) or the locked L1 cache; put back on a
++// rollback, or only compared.
++struct Range
++{
++  bool cache = false;
++  std::uint32_t start = 0, size = 0;
++  bool restored = true;
++};
++
++struct Settings
++{
++  bool on = false;
++  int every = 1, min_depth = 1, max_depth = 12;
++  std::uint64_t warmup = 120;
++  bool neutral = false;
++  std::vector<std::pair<std::uint32_t, std::uint32_t>> restore;  // guest addresses, [start, end)
++  bool custom_ranges = false;
++};
++
++const Settings& Config()
++{
++  static const Settings s = [] {
++    Settings c;
++    const char* v = std::getenv("SRNP_ROLLBACK_TEST");
++    if (!v || !*v)
++      return c;
++    int every = 1, lo = 1, hi = 12;
++    if (std::sscanf(v, "%d:%d-%d", &every, &lo, &hi) >= 1)
++    {
++      c.every = std::max(1, every);
++      c.min_depth = std::clamp(lo, 1, 15);
++      c.max_depth = std::clamp(hi, c.min_depth, 15);
++    }
++    c.on = true;
++    if (const char* w = std::getenv("SRNP_ROLLBACK_WARMUP"); w && *w)
++      c.warmup = std::strtoull(w, nullptr, 10);
++    if (const char* i = std::getenv("SRNP_ROLLBACK_INPUT"); i && std::string(i) == "neutre")
++      c.neutral = true;
++    if (const char* r = std::getenv("SRNP_ROLLBACK_RANGES"); r && *r)
++    {
++      c.custom_ranges = true;
++      for (const char* p = r; p && *p;)
++      {
++        char* end = nullptr;
++        const unsigned long a = std::strtoul(p, &end, 16);
++        if (!end || *end != '-')
++          break;
++        const unsigned long b = std::strtoul(end + 1, &end, 16);
++        c.restore.emplace_back(static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b));
++        p = end && *end == ',' ? end + 1 : nullptr;
++      }
++    }
++    return c;
++  }();
++  return s;
++}
++
++// Sonic Riders US: the DOL's data and BSS (0x800E2F20-0x8021CFA4), the REL's code (0x803FBDBC-0x805BCE98);
++// MEM1 ends at 0x81800000.
++constexpr std::uint32_t kDolData = 0x800E2F20u, kDolEnd = 0x8021CFA4u, kStackEnd = 0x8022CFC0u;
++constexpr std::uint32_t kRelCode = 0x803FBD00u, kRelCodeEnd = 0x805BCE98u;
++constexpr std::uint32_t kMem1End = 0x81800000u;
++constexpr std::size_t kSlots = 16;
++
++struct State
++{
++  bool ready = false;
++  std::vector<Range> ranges;
++  std::size_t bytes = 0;
++  std::array<std::vector<std::uint8_t>, kSlots> slots;
++  std::array<std::uint64_t, kSlots> slot_frame{};
++  std::uint64_t next = 1;     // the frame about to run (the logical frame number)
++  std::uint64_t newest = 0;   // the newest frame reached
++  bool replaying = false;
++  std::uint64_t target = 0;   // the frame a replay comes back to
++  int depth_turn = 0;
++  std::uint64_t rollbacks = 0, same = 0, different = 0, detailed = 0, compared_told = 0;
++  std::uint64_t game_different = 0, dol_only = 0, sound_only = 0, game_detailed = 0;
++  std::size_t restored_places_seen = 0;
++};
++State s;
++
++// The ranges, cut around the pieces that must not move under the GPU and the video interface: the FIFO the
++// CPU writes the GPU's commands to, and the XFB shown.
++void CutOut(std::vector<Range>* ranges, std::uint32_t start, std::uint32_t end)
++{
++  std::vector<Range> out;
++  for (const Range& r : *ranges)
++  {
++    if (r.cache || r.start + r.size <= start || r.start >= end)
++    {
++      out.push_back(r);
++      continue;
++    }
++    if (r.start < start)
++      out.push_back({false, r.start, start - r.start, r.restored});
++    if (r.start + r.size > end)
++      out.push_back({false, end, r.start + r.size - end, r.restored});
++  }
++  *ranges = std::move(out);
++}
++
++void Prepare()
++{
++  auto& system = Core::System::GetInstance();
++  auto& memory = system.GetMemory();
++  const Settings& c = Config();
++  const auto off = [](std::uint32_t a) { return a - 0x80000000u; };
++  std::vector<Range> ranges;
++  if (c.custom_ranges)
++  {
++    // what is listed is put back; the DOL's data and BSS compared if not listed
++    bool dol_listed = false;
++    for (const auto& [a, b] : c.restore)
++    {
++      ranges.push_back({false, off(a), b - a, true});
++      dol_listed = dol_listed || (a <= kDolData && b >= kDolEnd);
++    }
++    if (!dol_listed)
++      ranges.push_back({false, off(kDolData), kDolEnd - kDolData, false});
++  }
++  else
++  {
++    // (measured on 2026-11-30: without the DOL's data and BSS put back, counters and floats of the heap came
++    // out different after a replay; with them, only the sound's buffers. The main thread's stack, between
++    // the DOL's BSS and the first XFB, is left alone: the loop's head has nothing of its own below it.)
++    ranges.push_back({false, off(kDolData), kDolEnd - kDolData, true});
++    ranges.push_back({false, off(kStackEnd), kRelCode - kStackEnd, true});
++    ranges.push_back({false, off(kRelCodeEnd), kMem1End - kRelCodeEnd, true});
++  }
++  const std::uint32_t ram = memory.GetRamSizeReal();
++  for (Range& r : ranges)
++    r.size = std::min<std::uint32_t>(r.size, r.start < ram ? ram - r.start : 0);
++  const auto& fifo = system.GetCommandProcessor().GetFifo();
++  const std::uint32_t fifo_base = fifo.CPBase.load() & 0x01FFFFFFu, fifo_end = fifo.CPEnd.load() & 0x01FFFFFFu;
++  if (fifo_end > fifo_base)
++    CutOut(&ranges, fifo_base, fifo_end + 32);
++  const std::uint32_t xfb = system.GetVideoInterface().GetXFBAddressTop() & 0x01FFFFFFu;
++  if (xfb)
++    CutOut(&ranges, xfb, xfb + 640u * 576u * 2u);
++  if (memory.GetL1Cache() && memory.GetL1CacheSize())
++    ranges.push_back({true, 0, memory.GetL1CacheSize(), true});
++  s.ranges = ranges;
++  s.bytes = 0;
++  for (const Range& r : s.ranges)
++    s.bytes += r.size;
++  for (auto& slot : s.slots)
++    slot.assign(s.bytes, 0);
++  std::fprintf(stderr, "[srnp rollback] %zu ranges, %zu bytes per frame (FIFO 0x%08X-0x%08X, XFB 0x%08X cut out):",
++               s.ranges.size(), s.bytes, fifo_base, fifo_end, xfb);
++  for (const Range& r : s.ranges)
++    std::fprintf(stderr, " %s%08X+%X%s", r.cache ? "L1:" : "", r.cache ? r.start : 0x80000000u + r.start, r.size,
++                 r.restored ? "" : "(compared)");
++  std::fprintf(stderr, "\n[srnp rollback] every %d new frame(s), depth %d to %d, after %llu frames, input %s\n",
++               c.every, c.min_depth, c.max_depth, static_cast<unsigned long long>(c.warmup),
++               c.neutral ? "none" : "racing test");
++  s.ready = true;
++}
++
++std::uint8_t* Base(const Range& r)
++{
++  auto& memory = Core::System::GetInstance().GetMemory();
++  return r.cache ? memory.GetL1Cache() + r.start : memory.GetRAM() + r.start;
++}
++
++void Save(std::size_t slot)
++{
++  std::uint8_t* to = s.slots[slot].data();
++  for (const Range& r : s.ranges)
++  {
++    std::memcpy(to, Base(r), r.size);
++    to += r.size;
++  }
++}
++
++void Restore(std::size_t slot)
++{
++  const std::uint8_t* from = s.slots[slot].data();
++  for (const Range& r : s.ranges)
++  {
++    if (r.restored)
++      std::memcpy(Base(r), from, r.size);
++    from += r.size;
++  }
++}
++
++// The memory now against a copy: the differing 32-byte blocks, as intervals; logged for the first rollbacks.
++bool Compare(std::size_t slot, std::uint64_t frame, int depth)
++{
++  const std::uint8_t* first = s.slots[slot].data();
++  struct Gap
++  {
++    std::uint32_t address, size;
++    bool cache, restored;
++    std::uint32_t was, now;
++  };
++  std::vector<Gap> gaps;
++  std::size_t total = 0;
++  for (const Range& r : s.ranges)
++  {
++    const std::uint8_t* now = Base(r);
++    for (std::uint32_t i = 0; i < r.size; i += 32)
++    {
++      const std::uint32_t n = std::min<std::uint32_t>(32, r.size - i);
++      if (std::memcmp(first + i, now + i, n) == 0)
++        continue;
++      total += n;
++      const std::uint32_t address = (r.cache ? 0xE0000000u : 0x80000000u) + r.start + i;
++      if (!gaps.empty() && gaps.back().address + gaps.back().size == address && gaps.back().cache == r.cache)
++      {
++        gaps.back().size += n;
++        continue;
++      }
++      std::uint32_t k = 0;
++      while (k + 4 <= n && std::memcmp(first + i + k, now + i + k, 4) == 0)
++        k += 4;
++      const auto word = [](const std::uint8_t* p) {
++        return (std::uint32_t{p[0]} << 24) | (std::uint32_t{p[1]} << 16) | (std::uint32_t{p[2]} << 8) | p[3];
++      };
++      gaps.push_back({address, n, r.cache, r.restored, k + 4 <= n ? word(first + i + k) : 0,
++                      k + 4 <= n ? word(now + i + k) : 0});
++    }
++    first += r.size;
++  }
++  if (gaps.empty())
++    return true;
++  // What counts is the memory put back: the rest (only compared) is told apart. Of what is put back, the
++  // game's own memory (the REL and the heaps, past the main thread's stack) is counted apart from the DOL's
++  // data and BSS (the OS, the SDK, the sound: threads' contexts and stacks, timers).
++  // The sound's buffers in the REL's BSS (Metal City, measured on 2026-11-30: the DSP's samples at
++  // 0x80655438-0x8065D5D8, the music stream's at 0x8066FDB8 + 0xC040): filled by the DSP and the disc at
++  // their own pace, read by nothing of the race; counted apart.
++  const auto sound = [](std::uint32_t a) {
++    return (a >= 0x80655000u && a < 0x8065E000u) || (a >= 0x8066FD00u && a < 0x8067BE00u);
++  };
++  std::size_t restored_bytes = 0, restored_places = 0, game_places = 0, sound_places = 0;
++  for (const Gap& g : gaps)
++    if (g.restored)
++    {
++      restored_bytes += g.size;
++      ++restored_places;
++      if (!g.cache && sound(g.address))
++        ++sound_places;
++      else if (g.cache || g.address >= 0x8022CFC0u)
++        ++game_places;
++    }
++  if (game_places != 0)
++    ++s.game_different;
++  else if (sound_places != 0)
++    ++s.sound_only;
++  else if (restored_places != 0)
++    ++s.dol_only;
++  if (restored_places != 0)
++  {
++    std::size_t& seen = s.restored_places_seen;
++    if (s.detailed < 4 || (game_places != 0 && s.game_detailed < 8))
++    {
++      ++s.detailed;
++      if (game_places != 0)
++        ++s.game_detailed;
++      std::fprintf(stderr, "[srnp rollback] frame %llu, depth %d: %zu bytes put back differ in %zu places:",
++                   static_cast<unsigned long long>(frame), depth, restored_bytes, restored_places);
++      int shown = 0;
++      for (const Gap& g : gaps)
++        if (g.restored && shown++ < 24)
++          std::fprintf(stderr, " %s%08X+%X(%08X/%08X)", g.cache ? "L1:" : "", g.address, g.size, g.was, g.now);
++      std::fprintf(stderr, "%s\n", restored_places > 24 ? " ..." : "");
++    }
++    seen += restored_places;
++  }
++  if (s.compared_told < 2 && total > restored_bytes)
++  {
++    ++s.compared_told;
++    std::fprintf(stderr, "[srnp rollback] frame %llu: %zu bytes only compared (not put back) differ:", static_cast<unsigned long long>(frame),
++                 total - restored_bytes);
++    int shown = 0;
++    for (const Gap& g : gaps)
++      if (!g.restored && shown++ < 16)
++        std::fprintf(stderr, " %08X+%X(%08X/%08X)", g.address, g.size, g.was, g.now);
++    std::fprintf(stderr, "\n");
++  }
++  return restored_places == 0;
++}
++
++std::uint64_t Mix(std::uint64_t x)
++{
++  x ^= x >> 30;
++  x *= 0xBF58476D1CE4E5B9ull;
++  x ^= x >> 27;
++  x *= 0x94D049BB133111EBull;
++  return x ^ (x >> 31);
++}
++
++// The racing test input of a frame: forward, a steer that changes every 20 frames, A now and then.
++Pad InputOf(std::uint64_t frame)
++{
++  Pad pad{};
++  if (Config().neutral)
++    return pad;
++  const std::uint64_t x = Mix(0x9E3779B97F4A7C15ull ^ (frame / 20) * 0xBF58476D1CE4E5B9ull);
++  pad[2] = static_cast<std::uint8_t>(static_cast<std::int8_t>(static_cast<int>(x % 81) - 40));
++  pad[3] = 72;
++  if ((x >> 8) % 16 == 0)
++    pad[1] |= 1;
++  return pad;
++}
++}  // namespace
++
++bool RollbackTestOn()
++{
++  return Config().on;
++}
++
++void RollbackTestOnFrame()
++{
++  const Settings& c = Config();
++  if (!s.ready)
++  {
++    if (CurrentGame() != Game::Riders)
++    {
++      static bool told = false;
++      if (!told)
++        std::fprintf(stderr, "[srnp rollback] Sonic Riders US only for now: off\n");
++      told = true;
++      return;
++    }
++    Prepare();
++  }
++  const std::uint64_t frame = s.next;
++  if (s.replaying && frame == s.target)
++  {
++    // Back where the replay left: the memory against the first run's.
++    const std::size_t slot = frame % kSlots;
++    if (Compare(slot, frame, s.depth_turn))
++      ++s.same;
++    else
++      ++s.different;
++    s.replaying = false;
++  }
++  else if (!s.replaying && frame > s.newest)
++  {
++    // A new frame: its state copied, and maybe the rollback.
++    s.newest = frame;
++    const std::size_t slot = frame % kSlots;
++    Save(slot);
++    s.slot_frame[slot] = frame;
++    const int span = c.max_depth - c.min_depth + 1;
++    const int depth = c.min_depth + static_cast<int>(s.rollbacks % static_cast<std::uint64_t>(span));
++    if (frame > c.warmup && frame % static_cast<std::uint64_t>(c.every) == 0 && frame > static_cast<std::uint64_t>(depth))
++    {
++      const std::uint64_t back = frame - static_cast<std::uint64_t>(depth);
++      Restore(back % kSlots);
++      s.replaying = true;
++      s.target = frame;
++      s.depth_turn = depth;
++      s.next = back;
++      ++s.rollbacks;
++    }
++    if (frame % 300 == 0)
++      std::fprintf(stderr,
++                   "[srnp rollback] frame %llu: %llu rollbacks, %llu the same, %llu with the game's memory different, "
++                   "%llu with the sound's buffers only, %llu with the DOL's only\n",
++                   static_cast<unsigned long long>(frame), static_cast<unsigned long long>(s.rollbacks),
++                   static_cast<unsigned long long>(s.same), static_cast<unsigned long long>(s.game_different),
++                   static_cast<unsigned long long>(s.sound_only), static_cast<unsigned long long>(s.dol_only));
++  }
++  SetPortPad(0, InputOf(s.next));
++  ++s.next;
++}
++}  // namespace srnp
+diff --git a/src/runtime/srnp_rollback.hpp b/src/runtime/srnp_rollback.hpp
+new file mode 100644
+index 0000000..33544dc
+--- /dev/null
++++ b/src/runtime/srnp_rollback.hpp
+@@ -0,0 +1,27 @@
++// SR-Source Net Plus, phase 3 prototype: forced rollbacks in one runner, by snapshots of the game's memory.
++// SPDX-License-Identifier: GPL-3.0-or-later
++//
++// SRNP_ROLLBACK_TEST=<every>:<min>-<max> (with MODERNGEKKO_STATICRECOMP=1, no relay): at the head of the
++// game's main loop (the relay's frame hook, srnp_relay.hpp), the state before each new frame is copied
++// (the ranges below); every <every> new frames, the state of <d> frames before is put back (d going from
++// <min> to <max> in turn) and the game plays those frames again with the same inputs (port 0: a racing
++// test input of the frame's number, SRNP_ROLLBACK_INPUT=neutre for none). When the replay reaches the
++// frame it left, the memory is compared with the first run's, block by block: the differences are logged
++// (Piconet's "audit"). The replayed frames are drawn too: this proves that putting the state back and
++// playing again gives the same game, before making it cheap (docs/PHASE3.md in the notes).
++//
++// SRNP_ROLLBACK_RANGES=<start>-<end>,... (hexadecimal, guest addresses): what is put back; by default the
++// DOL's data and BSS and the memory from the end of the main thread's stack to the end of MEM1, less the
++// REL's code, the GPU's FIFO and the shown XFB, and the locked cache. SRNP_ROLLBACK_WARMUP=<frames> (120):
++// new frames before the first rollback.
++#pragma once
++
++#include <cstdint>
++
++namespace srnp
++{
++// SRNP_ROLLBACK_TEST is set (and the frame hook is on for it).
++bool RollbackTestOn();
++// At the frame hook, instead of the relay's step.
++void RollbackTestOnFrame();
++}  // namespace srnp
+-- 
+2.34.1.windows.1
+
