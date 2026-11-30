@@ -1,0 +1,121 @@
+From 72747ff31b32ce03ac619607e749ed736a785c56 Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 00:46:52 +0100
+Subject: [PATCH] Runner: phase 3, the replays out of the throttle's time;
+ SRNP_ROLLBACK_COMPARE=0
+
+The rollback holds Dolphin's throttle from the rollback to the frame the replay comes back to
+(CoreTimingManager::HoldThrottle, RecompCore patch 0008): at the real speed, the replays' emulated
+time no longer slows the new frames down. SRNP_ROLLBACK_REGULE=1: the replays count (as before).
+
+SRNP_ROLLBACK_COMPARE=0 leaves out the memory's comparison after each replay (the test's proof, ~7 %
+of the CPU thread), the racers' checksum kept. SRNP_COUT=1 also prints the new frames a real second.
+
+Measured on 2026-12-01 (racers mode, VITESSE=1, 120 s each; the relay's checksums those of a run
+without rollbacks in all of them), new frames a second:
+- rollbacks of 1-12 frames at every frame, the replays counted by the throttle: ~22 (20.0-24.5);
+- the same, the throttle held: ~30.4 (27.0-32.8); without the comparison: ~32.6 (26.0-38.5);
+- rollbacks of 4 frames at every frame, without the comparison: ~46.6 (41.6-51.8);
+- without rollbacks: 59.9.
+
+A profile of the CPU-GPU thread (forced rollbacks of 1-12 frames, unlimited speed, 20,000 samples):
+the game's code 40 %, the emulated GPU and Vulkan 21 %, the snapshots 18 % (copy and restore 8 %,
+the comparison 7 %, RacersHash 2 %), the dispatcher, gather pipe, icache and CoreTiming 12 %, the
+sound 2 %.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/runtime/srnp_rollback.cpp | 45 ++++++++++++++++++++++++++++++++++-
+ 1 file changed, 44 insertions(+), 1 deletion(-)
+
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+index 6df3136..711a230 100644
+--- a/src/runtime/srnp_rollback.cpp
++++ b/src/runtime/srnp_rollback.cpp
+@@ -966,6 +966,36 @@ void SetNoWait(bool replayed)
+   if (nw.installed)
+     WriteGuest32(kNoWaitFlag, replayed ? 1u : 0u);
+ }
++
++// At the real speed, Dolphin's throttle holds the emulated time to the host's: the replays' emulated time (a
++// few ms a replayed frame) would slow the new frames down even on a host fast enough for them. The throttle is
++// held from the rollback to the frame the replay comes back to (no sleep, nor a presentation waited for), and
++// that time is then taken out of its reference (CoreTimingManager::HoldThrottle). SRNP_ROLLBACK_REGULE=1: the
++// replays count (as before).
++bool HoldThrottleWanted()
++{
++  static const bool on = [] {
++    const char* v = std::getenv("SRNP_ROLLBACK_REGULE");
++    return !(v && *v == '1');
++  }();
++  return on;
++}
++void HoldThrottle(bool hold)
++{
++  if (HoldThrottleWanted())
++    Core::System::GetInstance().GetCoreTiming().HoldThrottle(hold);
++}
++
++// The memory compared with the first run's after each replay: the test's proof, a cost of its own (~7 % of the
++// CPU thread, measured on 2026-12-01). SRNP_ROLLBACK_COMPARE=0: the racers' checksum alone.
++bool CompareWanted()
++{
++  static const bool on = [] {
++    const char* v = std::getenv("SRNP_ROLLBACK_COMPARE");
++    return !(v && *v == '0');
++  }();
++  return on;
++}
+ }  // namespace
+ 
+ // --- SRNP_COUT: what a frame costs (srnp_rollback.hpp) ---
+@@ -983,6 +1013,7 @@ struct Cost
+   std::chrono::steady_clock::time_point head_wall;
+   CostSide side[2];  // new frames, replayed frames
+   std::uint64_t heads = 0;
++  std::chrono::steady_clock::time_point printed;  // (the new frames a real second, between two prints)
+ };
+ Cost cost;
+ bool CostWanted()
+@@ -1036,8 +1067,18 @@ void CostOnFrame(bool replayed)
+   cost.replayed = replayed;
+   cost.head_cycles = ticks;
+   cost.head_wall = now;
++  if (cost.heads == 0)
++    cost.printed = now;
+   if (++cost.heads % 3000 != 0)
+     return;
++  {
++    const double seconds = std::chrono::duration<double>(now - cost.printed).count();
++    std::fprintf(stderr, "[srnp cost] %llu new frames and %llu replayed in %.2f s: %.1f new frames a second\n",
++                 static_cast<unsigned long long>(cost.side[0].frames),
++                 static_cast<unsigned long long>(cost.side[1].frames), seconds,
++                 static_cast<double>(cost.side[0].frames) / std::max(seconds, 1e-9));
++    cost.printed = now;
++  }
+   for (int k = 0; k < 2; ++k)
+   {
+     const CostSide& c = cost.side[k];
+@@ -1092,9 +1133,10 @@ bool RollbackRacersReplayHook()
+   if (k == rr.target)
+   {
+     rr.replaying = false;
++    HoldThrottle(false);
+     const std::uint64_t h = RacersHash();
+     const bool hash_same = h == rr.hash[slot];
+-    const bool memory_same = Compare(slot, k, rr.depth);
++    const bool memory_same = CompareWanted() ? Compare(slot, k, rr.depth) : true;
+     if (hash_same)
+       ++rr.same;
+     else
+@@ -1177,6 +1219,7 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+   RestoreRacersHost(rr.host[back % kSlots]);
+   SoundFrameBegin(back, true);
+   SetNoWait(true);
++  HoldThrottle(true);
+   rr.replaying = true;
+   rr.at = back;
+   rr.target = frame;
+-- 
+2.34.1.windows.1
+

@@ -51,6 +51,12 @@ RB="${ROLLBACK:-1:1-12}"; [[ "$RB" == non ]] && RB=""   # ROLLBACK=non : le tém
    --automation-dir "$(w "$RUN/auto")" "${GFXOPT[@]}" --mute --no-mods --load-state "$(w "$ETAT")" \
    --module "$(w "$MODULE")" > "$RUN/runner.log" 2>&1) &
 echo "$(date +%T) relais et runner lancés ($RUN)"
+# PROFIL=1 : l'échantillonneur (~1 kHz, scripts/run/echantillonneur.py) de la photo t20 à la photo t60
+EPID=""
+if [[ "${PROFIL:-0}" == 1 ]]; then
+  "$PY" -I "$W/scripts/run/echantillonneur.py" "$(w "$RUN/auto")" t20 t60 "$(w "$RUN/echantillons")" > "$RUN/echantillons.log" 2>&1 &
+  EPID=$!
+fi
 T0=$SECONDS
 photo() { printf 'command=screenshot\npath=%s\n' "$(w "$RUN/$1.png")" > "$RUN/auto/$1.tmp"; mv "$RUN/auto/$1.tmp" "$RUN/auto/commands/$1.txt"; }
 PHOTOS=" ${PHOTOS:-20 60 120} "
@@ -75,4 +81,11 @@ sleep 6
 powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.Name -match 'moderngekko' -and \$_.CommandLine -like '*$(basename "$RUN")*' } | ForEach-Object { taskkill /F /T /PID \$_.ProcessId | Out-Null }"
 taskkill //F //T //PID "$RPID" > /dev/null 2>&1; kill "$RPID" 2>/dev/null
 grep -h "srnp rollback\|srnp racers\|srnp relay" "$RUN/runner.log" 2>/dev/null | cut -c1-400 | tail -30
+if [[ -n "$EPID" ]]; then
+  wait "$EPID" 2>/dev/null; cat "$RUN/echantillons.log"
+  CARTES=(--carte "moderngekko-run.exe=$(w "${CARTE_RUNNER:-$W/runner-map/moderngekko-run.map}")")
+  [[ -n "${CARTE_MODULE:-}" ]] && CARTES+=(--carte "ggxee8p_recomp.dll=$(w "$CARTE_MODULE")")
+  "$PY" -I "$W/scripts/run/analyse_echantillons.py" "$(w "$RUN/echantillons")" "${CARTES[@]}" --top 60 > "$RUN/profil_analyse.txt" 2>&1
+  echo "profil : $RUN/profil_analyse.txt"
+fi
 echo "RUN=$RUN"

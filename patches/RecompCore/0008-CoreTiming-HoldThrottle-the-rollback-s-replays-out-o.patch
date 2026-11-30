@@ -1,0 +1,95 @@
+From 52d9ae6a069b9e90e8cb3340f2beec0d68a118f1 Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 00:46:52 +0100
+Subject: [PATCH] CoreTiming: HoldThrottle, the rollback's replays out of the
+ throttle's time
+
+SR-Source Net Plus' rollback replays frames inside one new frame. At the real speed, the throttle
+holds the emulated time to the host's, so the replays' emulated time (a few ms a replayed frame)
+slowed the new frames down even when the host had time to spare; the presentation of a field shown
+during a replay also slept until its target time (single core: on the CPU thread).
+
+HoldThrottle(true): Throttle() returns at once and GetTargetHostTime() is now. HoldThrottle(false):
+the cycles run meanwhile are added to the throttle's reference cycle, as if they had taken no time.
+Nothing else changes: the emulated state does not depend on the throttle.
+
+Measured on 2026-12-01 (Sonic Riders US, racers mode, forced rollbacks of 1-12 frames at every
+frame, the real speed, 120 s): 30.4 new frames a second instead of 22 (20.0-24.5); the relay's
+checksums those of a run without rollbacks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Source/Core/Core/CoreTiming.cpp | 17 ++++++++++++++++-
+ Source/Core/Core/CoreTiming.h   |  7 +++++++
+ 2 files changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/Source/Core/Core/CoreTiming.cpp b/Source/Core/Core/CoreTiming.cpp
+index 26e9973fcc..d4c425631f 100644
+--- a/Source/Core/Core/CoreTiming.cpp
++++ b/Source/Core/Core/CoreTiming.cpp
+@@ -401,7 +401,7 @@ bool CoreTimingManager::IsSpeedUnlimited() const
+ 
+ TimePoint CoreTimingManager::GetTargetHostTime(s64 target_cycle)
+ {
+-  if (IsSpeedUnlimited())
++  if (IsSpeedUnlimited() || m_throttle_held)
+     return Clock::now();
+ 
+   return CalculateTargetHostTimeInternal(target_cycle);
+@@ -435,6 +435,9 @@ void CoreTimingManager::SleepUntil(TimePoint time_point)
+ 
+ void CoreTimingManager::Throttle(const s64 target_cycle)
+ {
++  if (m_throttle_held)
++    return;
++
+   const TimePoint time = Clock::now();
+ 
+   const bool already_throttled =
+@@ -519,6 +522,18 @@ void CoreTimingManager::ResetThrottle(s64 cycle)
+   m_throttle_reference_time = Clock::now();
+ }
+ 
++void CoreTimingManager::HoldThrottle(bool hold)
++{
++  if (hold == m_throttle_held)
++    return;
++  const s64 now = static_cast<s64>(GetTicks());
++  if (hold)
++    m_throttle_held_since = now;
++  else
++    m_throttle_reference_cycle += now - m_throttle_held_since;
++  m_throttle_held = hold;
++}
++
+ void CoreTimingManager::UpdateVISkip(TimePoint current_time, TimePoint target_time)
+ {
+   const DT vi_fallback = std::min(m_max_variance, m_max_fallback);
+diff --git a/Source/Core/Core/CoreTiming.h b/Source/Core/Core/CoreTiming.h
+index 29d636e433..ac3a4d1ef3 100644
+--- a/Source/Core/Core/CoreTiming.h
++++ b/Source/Core/Core/CoreTiming.h
+@@ -162,6 +162,11 @@ public:
+   // Throttle the CPU to the specified target cycle.
+   void Throttle(const s64 target_cycle);
+ 
++  // SR-Source Net Plus (the rollback's replays): while held, the throttle does not sleep and the
++  // target host time is now; on release, the cycles run meanwhile are taken out of the throttle's
++  // reference, so the replayed frames' emulated time does not slow the game down.
++  void HoldThrottle(bool hold);
++
+   // May be used from CPU or GPU thread.
+   void SleepUntil(TimePoint time_point);
+ 
+@@ -215,6 +220,8 @@ private:
+   TimePoint m_throttle_reference_time = Clock::now();
+   u32 m_throttle_adj_clock_per_sec = 0;
+   bool m_throttle_disable_vi_int = false;
++  bool m_throttle_held = false;
++  s64 m_throttle_held_since = 0;
+ 
+   DT m_max_fallback = {};
+   DT m_max_variance = {};
+-- 
+2.34.1.windows.1
+

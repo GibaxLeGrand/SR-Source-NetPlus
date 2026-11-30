@@ -197,6 +197,7 @@ def main():
     choisis = []
     t0 = time.perf_counter()
     t_choix = -1.0
+    t_fils = -100.0  # (la liste des fils du système prend ~0,5 s sur ce poste le 01/12 : toutes les 10 s seulement)
     mods = modules(hproc)
     t_mods = t0
     n = 0
@@ -213,7 +214,11 @@ def main():
             break
         if now - t_choix >= 0.5:
             # Rafraîchir les fils et garder ceux qui ont pris le plus de CPU depuis le dernier choix.
-            for tid in thread_ids(pid):
+            nouveaux = []
+            if now - t_fils >= 10.0:
+                nouveaux = thread_ids(pid)
+                t_fils = time.perf_counter()
+            for tid in nouveaux:
                 if tid not in handles:
                     h = OpenThread(THREAD_ACCESS, False, tid)
                     if h:

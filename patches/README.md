@@ -55,6 +55,10 @@ git -C <piconet's dolrecomp checkout> am <this repo>/patches/DolRecomp-piconet/*
 6. `dcbst`/`dcbf`/`dcbi` over data return at the cache hook. ~+6 %.
 7. The module gets Dolphin's exception word (`staticrecomp_set_exceptions`), for
    `DOLRECOMP_EE_EXIT=pending`.
+8. (phase 3, the rollback) `CoreTimingManager::HoldThrottle`: while the rollback replays frames, the
+   throttle does not sleep and a presentation is not waited for; the replays' emulated time is then
+   taken out of the throttle's reference. At the real speed, forced rollbacks of 1-12 frames at every
+   frame: 30.4 new frames a second instead of 22, the same race.
 
 **DolRecomp (Piconet's fork)**
 - `DOLRECOMP_EE_EXIT=pending`: where a write sets MSR[EE], generated code leaves for the run loop only
