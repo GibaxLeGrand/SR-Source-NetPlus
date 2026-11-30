@@ -1,0 +1,301 @@
+From 1d56b6640892e74f56a3c12a355602bfe5c45ab5 Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 15:23:17 +0100
+Subject: [PATCH] Launcher: Online / LAN on the arcade title (Netplay's
+ choice), the window on glass and fitting
+
+SR-Source 0.3.0's arcade title has LAUNCH, Y What's new and X Netplay: Netplay's choice now has
+"Online / LAN (up to 8 players)" under Host and Join Netplay, which opens the Online/LAN play
+window (the classic page keeps its ONLINE / LAN button). The window is drawn in both layouts, on the
+arcade windows' glass on the title, without a title bar, a little wider and shorter (one line of
+explanation; the start state's and the firewall's notes in tooltips), so that it fits the
+launcher's window. The HD textures switches are the launcher's own (arcade::Switch).
+Tests: SRNP_LAUNCHER_PAGE=mods, SRNP_ONLINE_DIALOG=1 and SRNP_NETPLAY_CHOICE=1 open those screens;
+with them or SRNP_ONLINE_AUTO, the title screen is passed as a press would.
+
+Measured 2026-11-30 on 0.3.0 (launcher with Resources/title beside it, no game): the arcade title,
+Netplay's choice with Online / LAN, the Online/LAN window whole on glass, the Mods page. Two
+launchers (Online/LAN room, muted, 640x528): Sonic Riders 92 identical checksums, 0 divergences;
+Tournament Edition 75 identical, 0 divergences.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tools/launcher_online_ui.hpp   | 37 +++++++++-----
+ tools/moderngekko_launcher.cpp | 91 ++++++++++++++++++++++++++--------
+ 2 files changed, 94 insertions(+), 34 deletions(-)
+
+diff --git a/tools/launcher_online_ui.hpp b/tools/launcher_online_ui.hpp
+index abc217d..b37547d 100644
+--- a/tools/launcher_online_ui.hpp
++++ b/tools/launcher_online_ui.hpp
+@@ -18,6 +18,7 @@
+ #include <array>
+ #include <cstdio>
+ #include <filesystem>
++#include <functional>
+ #include <map>
+ #include <optional>
+ #include <span>
+@@ -90,16 +91,31 @@ inline void OnlineDialogTo(const OnlineDialog& dialog, online::Settings& setting
+ // HOST or CONNECT, the player's tag, the host's address (CONNECT), the TCP port, the game (Sonic
+ // Riders or Tournament Edition: `ready_games` are the ones extracted, by disc ID) and its start state
+ // (the game state every match starts from: the same file for everyone). `savestates`: the user's,
+-// offered in a list. `firewall` (Windows): the host can let the launcher through.
++// offered in a list. `firewall` (Windows): the host can let the launcher through. `glass` (the arcade
++// launcher's windows): drawn first thing in the window, under it, with no background or title bar of
++// its own.
+ inline OnlineChoice DrawOnlineDialog(OnlineDialog& dialog, std::span<const fs::path> savestates,
+                                      std::span<const std::string> ready_games, FirewallRule& firewall,
+-                                     const fs::path& launcher, ImFont* bold, float scale, bool cancel)
++                                     const fs::path& launcher, ImFont* bold, float scale, bool cancel,
++                                     const std::function<void()>& glass = {})
+ {
+   OnlineChoice choice = OnlineChoice::None;
+   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+-  ImGui::SetNextWindowSize(ImVec2(600 * scale, 0.0f));
+-  if (!ImGui::BeginPopupModal("Online/LAN play##online", nullptr, ImGuiWindowFlags_NoResize))
++  ImGui::SetNextWindowSize(ImVec2(680 * scale, 0.0f));
++  if (glass)
++  {
++    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
++    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
++  }
++  const bool open = ImGui::BeginPopupModal(
++      "Online/LAN play##online", nullptr,
++      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar);
++  if (glass)
++    ImGui::PopStyleColor(2);
++  if (!open)
+     return choice;
++  if (glass)
++    glass();
+   ImGui::PushFont(bold, 0.0f);
+   ImGui::TextUnformatted(Tr("Online / LAN play"));
+   ImGui::PopFont();
+@@ -113,11 +129,9 @@ inline OnlineChoice DrawOnlineDialog(OnlineDialog& dialog, std::span<const fs::p
+   ImGui::Spacing();
+   ImGui::PushTextWrapPos(0.0f);
+   ImGui::TextDisabled("%s", dialog.hosting
+-                                ? Tr("Up to 8 players, one per computer. Your friends connect to this "
+-                                     "computer's address; you set the race and start it.")
++                                ? Tr("Up to 8 players, one per computer: your friends connect to this "
++                                     "computer, you set the race and start it.")
+                                 : Tr("Type the address the host gives you (its TCP port after a colon)."));
+-  ImGui::TextDisabled("%s", Tr("Everyone chooses a character and a gear in the game's Player Entry, "
+-                               "then the race starts for everyone at once."));
+   ImGui::PopTextWrapPos();
+   ImGui::Spacing();
+ 
+@@ -199,6 +213,7 @@ inline OnlineChoice DrawOnlineDialog(OnlineDialog& dialog, std::span<const fs::p
+   }
+   ImGui::SetNextItemWidth(-label_width);
+   ImGui::InputText("##online_state_path", dialog.start_state.data(), dialog.start_state.size());
++  ImGui::SetItemTooltip("%s", Tr("Every player needs this same file: the lobby checks it."));
+   ImGui::PushTextWrapPos(0.0f);
+   std::error_code ec;
+   const bool state_there =
+@@ -207,8 +222,6 @@ inline OnlineChoice DrawOnlineDialog(OnlineDialog& dialog, std::span<const fs::p
+     ImGui::TextColored(LOBBY_AMBER, "%s",
+                        Tr("A match starts from a savestate made on Player Entry. Every player needs "
+                           "the same file."));
+-  else
+-    ImGui::TextDisabled("%s", Tr("Every player needs this same file: the lobby checks it."));
+   ImGui::PopTextWrapPos();
+ 
+   // Delay based now; rollback later.
+@@ -226,13 +239,13 @@ inline OnlineChoice DrawOnlineDialog(OnlineDialog& dialog, std::span<const fs::p
+     const FirewallResult result = firewall.Result();
+     ImGui::Spacing();
+     ImGui::PushTextWrapPos(0.0f);
+-    ImGui::TextDisabled("%s", Tr("If your friends can't connect, the Windows firewall may be "
+-                                 "blocking the launcher. Windows asks for permission to change it."));
+     ImGui::BeginDisabled(result == FirewallResult::Working);
+     ImGui::PushStyleColor(ImGuiCol_Text, LAUNCHER_ACCENT);
+     const bool allow = ImGui::Button(Tr("Allow the launcher in the Windows firewall"));
+     ImGui::PopStyleColor();
+     ImGui::EndDisabled();
++    ImGui::SetItemTooltip("%s", Tr("Friends can't connect? The Windows firewall may be blocking the "
++                                   "launcher: Windows asks for permission to change it."));
+     if (allow)
+       firewall.Allow(launcher, "SR-Source Net Plus Online");
+     if (result == FirewallResult::Allowed)
+diff --git a/tools/moderngekko_launcher.cpp b/tools/moderngekko_launcher.cpp
+index 912e46b..13969e0 100644
+--- a/tools/moderngekko_launcher.cpp
++++ b/tools/moderngekko_launcher.cpp
+@@ -3331,6 +3331,9 @@ int main(int argc, char** argv)
+                   LoadLauncherImage(renderer, release_directory, "launcher-background.png",
+                                     "launcher background", true);
+   TitleIntro title_intro;
++  // SR-Source Net Plus, tests (SRNP_ONLINE_AUTO, SRNP_LAUNCHER_PAGE, SRNP_ONLINE_DIALOG,
++  // SRNP_NETPLAY_CHOICE): the title screen is passed as a press would, once.
++  bool title_test_pressed = false;
+   // The title screen's corner: the version and the build's name
+   // (MODERNGEKKO_BUILD_ID, the day and the commit), like "v0.3.0 · BUILD
+   // 261128.5b2be4b".
+@@ -4000,6 +4003,24 @@ int main(int argc, char** argv)
+         std::make_unique<online::Client>(address, port, online_settings.tag, online_settings.game, build,
+                                          state, mods);
+   };
++  // The Online/LAN play window, as ONLINE / LAN (classic page) or Netplay's Online / LAN (arcade
++  // title) opens it: the settings, the savestates, the games the room can play (the extracted ones),
++  // the game of the last match, else the one PLAY starts when the room can play it.
++  bool online_dialog_requested = false;
++  bool netplay_choice_requested = false;  // tests: SRNP_NETPLAY_CHOICE=1 (the arcade title's X)
++  const auto prepare_online_dialog = [&] {
++    moderngekko::frontend::ui::OnlineDialogFrom(online_dialog, online_settings);
++    online_savestates = PlaySavestates(user_directory);
++    online_ready_games.clear();
++    for (const GameSlot& slot : game_slots)
++    {
++      if (slot.metadata && *online::OnlineGameName(slot.game.disc_id))
++        online_ready_games.push_back(slot.game.disc_id);
++    }
++    if (std::ranges::find(online_ready_games, online_dialog.game) == online_ready_games.end() &&
++        current_metadata && *online::OnlineGameName(current_metadata.metadata->disc_id))
++      moderngekko::frontend::ui::OnlineDialogGame(online_dialog, current_metadata.metadata->disc_id);
++  };
+   // PLAY page summary, read again whenever the page is opened: the time
+   // played changes while the game runs and mods are added by hand.
+   std::uint64_t summary_time_played = 0;
+@@ -4763,6 +4784,13 @@ int main(int argc, char** argv)
+         music.Hold(false);
+         music_held = false;
+       }
++      if (!title_test_pressed && title_intro.Active(now) && title_intro.Waiting() &&
++          (std::getenv("SRNP_ONLINE_AUTO") || std::getenv("SRNP_LAUNCHER_PAGE") ||
++           std::getenv("SRNP_ONLINE_DIALOG") || std::getenv("SRNP_NETPLAY_CHOICE")))
++      {
++        title_test_pressed = true;
++        title_intro.Press(now);
++      }
+       if (title_intro.Active(now))
+       {
+         ImGui_ImplSDLRenderer3_NewFrame();
+@@ -5151,21 +5179,7 @@ int main(int argc, char** argv)
+                                 fonts.bold, 42 * scale, play_width);
+           ImGui::SameLine();
+           if (DrawPrimaryButton(Tr("ONLINE / LAN"), fonts.bold, 42 * scale, online_width))
+-          {
+-            moderngekko::frontend::ui::OnlineDialogFrom(online_dialog, online_settings);
+-            online_savestates = PlaySavestates(user_directory);
+-            online_ready_games.clear();
+-            for (const GameSlot& slot : game_slots)
+-            {
+-              if (slot.metadata && *online::OnlineGameName(slot.game.disc_id))
+-                online_ready_games.push_back(slot.game.disc_id);
+-            }
+-            // The game of the last match, else the one PLAY starts when the room can play it.
+-            if (std::ranges::find(online_ready_games, online_dialog.game) == online_ready_games.end() &&
+-                current_metadata && *online::OnlineGameName(current_metadata.metadata->disc_id))
+-              moderngekko::frontend::ui::OnlineDialogGame(online_dialog, current_metadata.metadata->disc_id);
+-            ImGui::OpenPopup("Online/LAN play##online");
+-          }
++            online_dialog_requested = true;
+           ImGui::SetItemTooltip("%s", Tr("Up to 8 players, one per computer: host a room or connect "
+                                          "to one."));
+           if (play_clicked)
+@@ -5243,6 +5257,8 @@ int main(int argc, char** argv)
+             if (keys_free && ((pad_moves && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false)) ||
+                               ImGui::IsKeyPressed(ImGuiKey_M, false)))
+               open_netplay = true;
++            if (std::exchange(netplay_choice_requested, false))
++              open_netplay = true;
+             // Each with its own sound (Resources/title/whatsnew.wav and
+             // netplay.wav).
+             if (open_notes)
+@@ -5339,6 +5355,14 @@ int main(int argc, char** argv)
+                 open_session = true;
+                 ImGui::CloseCurrentPopup();
+               }
++              // SR-Source Net Plus: the Online/LAN room (launcher_online.hpp), up to 8 players, one
++              // per computer, Sonic Riders or Tournament Edition.
++              ImGui::Spacing();
++              if (ImGui::Button(Tr("Online / LAN  (up to 8 players)"), ImVec2(width, 40.0f * scale)))
++              {
++                online_dialog_requested = true;
++                ImGui::CloseCurrentPopup();
++              }
+               ImGui::Spacing();
+               if (ImGui::Button(Tr("Cancel"), ImVec2(width, 32.0f * scale)) || popup_cancel)
+                 ImGui::CloseCurrentPopup();
+@@ -5728,16 +5752,25 @@ int main(int argc, char** argv)
+             ImGui::EndPopup();
+           }
+ 
+-          if (!has_title)
+-          {
+-          // SR-Source Net Plus: the Online/LAN play window. HOST starts the relay here and joins
+-          // its room; CONNECT joins the host's. The room shows over the launcher from then on.
++          // SR-Source Net Plus: the Online/LAN play window, in both layouts (on the arcade title,
++          // on glass like its other windows). HOST starts the relay here and joins its room; CONNECT
++          // joins the host's. The room shows over the launcher from then on.
+           {
++            if (std::exchange(online_dialog_requested, false))
++            {
++              prepare_online_dialog();
++              ImGui::OpenPopup("Online/LAN play##online");
++              if (has_title)
++                popup_switch_on.Start(frame_time);
++            }
++            const std::function<void()> online_glass =
++                has_title ? std::function<void()>([&] { draw_popup_glass(frame_time); })
++                          : std::function<void()>();
+             const moderngekko::frontend::ui::OnlineChoice choice =
+                 moderngekko::frontend::ui::DrawOnlineDialog(
+                     online_dialog, online_savestates, online_ready_games, online_firewall,
+                     ExecutableFile(argv[0]),
+-                    fonts.bold, scale, popup_cancel);
++                    fonts.bold, scale, popup_cancel, online_glass);
+             if (choice == moderngekko::frontend::ui::OnlineChoice::Host ||
+                 choice == moderngekko::frontend::ui::OnlineChoice::Connect)
+             {
+@@ -5746,6 +5779,9 @@ int main(int argc, char** argv)
+             }
+           }
+ 
++          if (!has_title)
++          {
++
+           if (show_patch_notes)
+           {
+             // The cards go under whichever column ends lower.
+@@ -7540,7 +7576,7 @@ int main(int argc, char** argv)
+                        false);
+         if (installed)
+         {
+-          if (ImGui::Checkbox(Tr("On"), &on))
++          if (arcade::Switch(Tr("On"), &on))
+             turn_on(game, id, on);
+           ImGui::SameLine();
+         }
+@@ -7562,7 +7598,7 @@ int main(int argc, char** argv)
+           const bool base_installed = textures::Installed(user_directory / "Mods", base);
+           bool base_on = base_installed && std::ranges::find(config.mods, base) != config.mods.end();
+           ImGui::BeginDisabled(installing || !extracted);
+-          if (ImGui::Checkbox(Tr("Sonic Riders' pack under it (the textures TE's pack lacks)"), &base_on))
++          if (arcade::Switch(Tr("Sonic Riders' pack under it (the textures TE's pack lacks)"), &base_on))
+           {
+             if (base_on && !base_installed)
+               start_install(user_directory / "Mods" / textures::ModId("GXEE8P") / "textures", game, true);
+@@ -8031,6 +8067,17 @@ int main(int argc, char** argv)
+     if (!online_auto_opened && !fading)
+     {
+       online_auto_opened = true;
++      // SR-Source Net Plus, pictures of the launcher's screens (tests): SRNP_LAUNCHER_PAGE=mods opens
++      // that page; SRNP_ONLINE_DIALOG=1 the Online/LAN play window (on the PLAY page).
++      if (const char* page = std::getenv("SRNP_LAUNCHER_PAGE"); page && std::string_view(page) == "mods")
++      {
++        current_page = LauncherPage::Mods;
++        go_to_page(LauncherPage::Mods);
++      }
++      if (const char* dialog_wanted = std::getenv("SRNP_ONLINE_DIALOG"); dialog_wanted && *dialog_wanted == '1')
++        online_dialog_requested = true;
++      if (const char* choice_wanted = std::getenv("SRNP_NETPLAY_CHOICE"); choice_wanted && *choice_wanted == '1')
++        netplay_choice_requested = true;
+       if (const char* automatic = std::getenv("SRNP_ONLINE_AUTO");
+           automatic && (std::string_view(automatic) == "host" || std::string_view(automatic) == "connect"))
+       {
+-- 
+2.34.1.windows.1
+

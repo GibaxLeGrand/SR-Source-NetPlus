@@ -30,7 +30,8 @@ if [[ "$JEU" == GXSRTE ]]; then
   TOUS_CPU="${TOUS_CPU-1}"
   export STATICRECOMP_MODULE="$(cygpath -w "${MODULE_TE:-$W/te/module/gGXSRTE_recomp_te.dll}")"
 else
-  RUNNER="$W/chassis_p2/moderngekko-run.exe"
+  # Le runner de build/chassis (SR-Source 0.3.0, gGXEE8P_recomp.dll à côté) ; RUNNER=<exe> pour un autre.
+  RUNNER="${RUNNER:-/d/_SonicRidersSource/SR-Source-NetPlus/build/chassis/moderngekko-run.exe}"
   STATE="${ETAT:-$W/states/gxee8p_pret1p_100pc_metal_1tour_jit.sav}"
   TOUCHES_A_DEFAUT="RAAS"; TOUCHES_B="RRAAS"
 fi
