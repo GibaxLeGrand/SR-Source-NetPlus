@@ -4,15 +4,29 @@
 # DriveRacers), l'état est copié avec la somme RacersHash, puis retour de 1 à 12 frames et rejeu avec les
 # entrées notées (sans repasser par le relais). Au retour : RacersHash et la mémoire comparés au premier passage.
 #   rollback_racers_test.sh [durée max en s]   ; ROLLBACK="1:1-12", ETAT, RANGES (@plages_g_us.txt),
-#   ENTREE (course), WARMUP (120 frames de course avant le premier rollback), VITESSE (0 : sans limite)
+#   ENTREE (course), WARMUP (120 frames de course avant le premier rollback), VITESSE (0 : sans limite),
+#   JEU=TE : Tournament Edition (runner work/te/runner, module work/te/module, plages_g_racers_te.txt)
 set -uo pipefail
 DUREE="${1:-900}"
 W=/d/_SonicRidersSource/work
-CHASSIS="${CHASSIS:-/d/_SonicRidersSource/SR-Source-NetPlus/build/chassis}"
 PY="/c/Program Files/Python313/python.exe"
 RELAIS=/d/_SonicRidersSource/SR-Source-NetPlus/tools/srnp/relais.py
-ETAT="${ETAT:-$W/states/gxee8p_pret1p_100pc_metal_1tour_jit.sav}"
-RUN="$W/runs/$(date +%Y%m%d-%H%M%S)-rollback-racers${ETIQUETTE:+-$ETIQUETTE}"
+if [[ "${JEU:-US}" == TE ]]; then
+  CHASSIS="${CHASSIS:-$W/te/runner}"
+  JEU_DIR="$W/te/lad/sr-source/games/GXSRTE"
+  MODULE="${MODULE_TE:-$W/te/module/gGXSRTE_recomp_te.dll}"
+  ETAT="${ETAT:-$W/states/gxsrte_pret1p_metal_1tour_jit.sav}"
+  PLAGES="$W/phase3/plages_g_racers_te.txt"
+  JEU_TAG=-te
+else
+  CHASSIS="${CHASSIS:-/d/_SonicRidersSource/SR-Source-NetPlus/build/chassis}"
+  JEU_DIR="$W/games/GXEE8P"
+  MODULE="$CHASSIS/gGXEE8P_recomp.dll"
+  ETAT="${ETAT:-$W/states/gxee8p_pret1p_100pc_metal_1tour_jit.sav}"
+  PLAGES="$W/phase3/plages_g_racers_us.txt"
+  JEU_TAG=
+fi
+RUN="$W/runs/$(date +%Y%m%d-%H%M%S)-rollback-racers$JEU_TAG${ETIQUETTE:+-$ETIQUETTE}"
 mkdir -p "$RUN/auto/commands"
 w() { cygpath -w "$1"; }
 autres=$(tasklist.exe | grep -ci moderngekko)
@@ -24,16 +38,16 @@ grep -q "^\[Core\]" "$RUN/userdir/Config/Dolphin.ini" || printf '[Core]\nEmulati
 "$PY" -I "$RELAIS" --sieges 1 --port 7845 --journal "$(w "$RUN/relais.log")" > "$RUN/relais.out" 2>&1 &
 RPID=$!
 sleep 1
-RANGES_DEF="@$(w "$W/phase3/plages_g_racers_us.txt")"  # G + le drapeau d arrivée et les structures des sièges
+RANGES_DEF="@$(w "$PLAGES")"  # G + le drapeau d arrivée et les structures des sièges
 RB="${ROLLBACK:-1:1-12}"; [[ "$RB" == non ]] && RB=""   # ROLLBACK=non : le témoin, sans rollback
 (cd "$CHASSIS" && SRNP_RELAY=127.0.0.1:7845 SRNP_SEAT=0 SRNP_SEATS=1 SRNP_RACERS=1 SRNP_TOUS_CPU=1 \
    SRNP_INPUT="${ENTREE:-course}" SRNP_COURSE_FRAMES="${CONDUITE:-2400}" SRNP_CHECK=60 SRNP_CK_LOG=1 \
    SRNP_PERSOS="${PERSOS:-0/0,10/0,1/0,3/0,7/0,14/0,13/0,6/0}" \
    SRNP_ROLLBACK_TEST="$RB" SRNP_ROLLBACK_RANGES="${RANGES:-$RANGES_DEF}" \
    SRNP_ROLLBACK_MARKS="$(w "$RUN/marques.tsv")" SRNP_ROLLBACK_WARMUP="${WARMUP:-120}" MODERNGEKKO_STATICRECOMP=1 \
-   ./moderngekko-run.exe --game "$(w "$W/games/GXEE8P")" --user-dir "$(w "$RUN/userdir")" \
+   ./moderngekko-run.exe --game "$(w "$JEU_DIR")" --user-dir "$(w "$RUN/userdir")" \
    --automation-dir "$(w "$RUN/auto")" --mute --no-mods --load-state "$(w "$ETAT")" \
-   --module "$(w "$CHASSIS/gGXEE8P_recomp.dll")" > "$RUN/runner.log" 2>&1) &
+   --module "$(w "$MODULE")" > "$RUN/runner.log" 2>&1) &
 echo "$(date +%T) relais et runner lancés ($RUN)"
 T0=$SECONDS
 photo() { printf 'command=screenshot\npath=%s\n' "$(w "$RUN/$1.png")" > "$RUN/auto/$1.tmp"; mv "$RUN/auto/$1.tmp" "$RUN/auto/commands/$1.txt"; }

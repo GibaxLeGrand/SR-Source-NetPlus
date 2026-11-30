@@ -1,0 +1,190 @@
+From d45ac791fc8acc018f5d265419d03a540298cadd Mon Sep 17 00:00:00 2001
+From: GibaxLeGrand <48137851+GibaxLeGrand@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 21:14:57 +0100
+Subject: [PATCH] Runner: phase 3, the rollback test and the sound's gate on
+ Tournament Edition (first steps)
+
+The racers mode's rollback test now starts on Tournament Edition too, with its own ranges
+(SRNP_ROLLBACK_RANGES). The sound's gate finds its 25 functions in TE through At() and checks
+their first word with SameInstruction() (0x8008BB04's lwz from r13 has another offset there);
+the trampoline holds the word read from the game. The gate's range is forced to the interpreter
+on TE as on the US game. The gate takes the game's thread and its context (0x800000E4,
+0x800000D4) at the race's first frame. With custom ranges, only what is not put back is copied
+again for the comparison (TE: data and BSS 0x80351DE0-0x805E7C40).
+
+Measured on 2026-11-30: Sonic Riders US unchanged (5400 rollbacks, the relay's 99 checksums
+those of a run without rollbacks). On TE, with the US configuration G translated through the
+address table, the game stops at about frame 360, a few rollbacks in: TE's system state is not
+yet told apart from the game's (the survey of the memory written outside the frame is next).
+On TE, both low-memory words read 0, so the gate lets every call through for now.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/runtime/srnp_relay.cpp    |  6 ++-
+ src/runtime/srnp_rollback.cpp | 78 +++++++++++++++++++++++------------
+ 2 files changed, 57 insertions(+), 27 deletions(-)
+
+diff --git a/src/runtime/srnp_relay.cpp b/src/runtime/srnp_relay.cpp
+index ab49369..1dac39d 100644
+--- a/src/runtime/srnp_relay.cpp
++++ b/src/runtime/srnp_relay.cpp
+@@ -990,7 +990,11 @@ const char* GameFrameHookFallbackRange()
+   // Tournament Edition's main loop (head 0x8027B934, its function 0x8027B7D8-0x8027B984: found on
+   // 2026-11-26 by the calls it makes, those of the US loop; TE adds two).
+   if (CurrentGame() == Game::TE)
+-    return "8027B7D8-8027B984";
++  {
++    static const std::string te = std::string("8027B7D8-8027B984") + (*SoundGateFallbackRange() ? "," : "") +
++                                  SoundGateFallbackRange();
++    return te.c_str();
++  }
+   // (with the survey of srnp_rollback.hpp, its wait in low memory too: host hooks are seen there; and the
+   // sound's gate of the rollback test)
+   static const std::string ranges = std::string("805B80CC-805B82D8") + (IdleTestOn() ? ",80001900-80001A00" : "") +
+diff --git a/src/runtime/srnp_rollback.cpp b/src/runtime/srnp_rollback.cpp
+index 3fbe5b3..aafb2ca 100644
+--- a/src/runtime/srnp_rollback.cpp
++++ b/src/runtime/srnp_rollback.cpp
+@@ -157,15 +157,33 @@ void Prepare()
+   std::vector<Range> ranges;
+   if (c.custom_ranges)
+   {
+-    // what is listed is put back; the DOL's data and BSS compared if not listed
++    // what is listed is put back; the DOL's data and BSS compared if not listed (Tournament Edition: one DOL,
++    // the REL's code, data and BSS in it, data and BSS 0x80351DE0-0x805E7C40)
++    const bool te = CurrentGame() == Game::TE;
++    const std::uint32_t data = te ? 0x80351DE0u : kDolData, end = te ? 0x805E7C40u : kDolEnd;
+     bool dol_listed = false;
+     for (const auto& [a, b] : c.restore)
+     {
+       ranges.push_back({false, off(a), b - a, true});
+-      dol_listed = dol_listed || (a <= kDolData && b >= kDolEnd);
++      dol_listed = dol_listed || (a <= data && b >= end);
+     }
+     if (!dol_listed)
+-      ranges.push_back({false, off(kDolData), kDolEnd - kDolData, false});
++    {
++      // (only what is not put back: compared, not copied twice)
++      std::uint32_t at = data;
++      std::vector<std::pair<std::uint32_t, std::uint32_t>> listed = c.restore;
++      std::sort(listed.begin(), listed.end());
++      for (const auto& [a, b] : listed)
++      {
++        if (b <= at || a >= end)
++          continue;
++        if (a > at)
++          ranges.push_back({false, off(at), a - at, false});
++        at = std::max(at, b);
++      }
++      if (at < end)
++        ranges.push_back({false, off(at), end - at, false});
++    }
+   }
+   else
+   {
+@@ -559,7 +577,8 @@ struct Pending
+ struct SoundGate
+ {
+   bool tried = false, installed = false;
+-  std::uint32_t main_thread = 0;
++  std::array<std::uint32_t, kSoundCount> where{}, first{};  // each function in the game that runs, its first word
++  std::uint32_t main_thread = 0, main_context = 0;
+   SoundMode mode = SoundMode::Off;
+   std::array<SoundFrame, kSlots> frames;
+   std::uint64_t frame = 0;
+@@ -589,18 +608,22 @@ bool SoundGateWanted()
+ void InstallSoundGate()
+ {
+   sg.installed = false;
+-  if (CurrentGame() != Game::Riders)
++  // (Tournament Edition: the same functions, elsewhere: At(); the first word the same instruction, an r13
++  // offset of its own for 0x8008BB04's, measured on 2026-11-30)
++  for (std::size_t i = 0; i < kSoundCount; ++i)
+   {
+-    std::fprintf(stderr, "[srnp rollback] sound: Sonic Riders US only for now, the sound plays in the replays\n");
+-    return;
+-  }
+-  for (const SoundEntry& e : kSoundEntries)
+-    if (ReadGuest32(e.address) != e.first)
++    const SoundEntry& e = kSoundEntries[i];
++    const std::uint32_t at = At(e.address);
++    const std::uint32_t word = at ? ReadGuest32(at) : 0;
++    if (!at || !SameInstruction(e.first, word))
+     {
+-      std::fprintf(stderr, "[srnp rollback] sound: 0x%08X (%s) holds %08X, not %08X: no gate\n", e.address, e.name,
+-                   ReadGuest32(e.address), e.first);
++      std::fprintf(stderr, "[srnp rollback] sound: %s (US 0x%08X) at 0x%08X holds %08X, not %08X (%s): no gate\n",
++                   e.name, e.address, at, word, e.first, GameName());
+       return;
+     }
++    sg.where[i] = at;
++    sg.first[i] = word;
++  }
+   const std::uint32_t code[] = {
+       0x7C0000A6u,  // mfmsr r0
+       0x540B045Eu,  // rlwinm r11, r0, 0, 17, 15 (EE off)
+@@ -632,27 +655,29 @@ void InstallSoundGate()
+   auto& jit = Core::System::GetInstance().GetJitInterface();
+   for (std::size_t i = 0; i < kSoundCount; ++i)
+   {
+-    const SoundEntry& e = kSoundEntries[i];
++    const std::uint32_t at = sg.where[i];
+     const std::uint32_t stub = kGateStubs + 16u * static_cast<std::uint32_t>(i);
+-    WriteGuest32(stub, 0x39800000u | static_cast<std::uint32_t>(i));                       // li r12, i
+-    WriteGuest32(stub + 4u, 0x48000000u | ((kGateCode - (stub + 4u)) & 0x03FFFFFCu));      // b the gate
+-    WriteGuest32(stub + 8u, e.first);                                                       // the first word
+-    WriteGuest32(stub + 12u, 0x48000000u | ((e.address + 4u - (stub + 12u)) & 0x03FFFFFCu));  // b the second
++    WriteGuest32(stub, 0x39800000u | static_cast<std::uint32_t>(i));                     // li r12, i
++    WriteGuest32(stub + 4u, 0x48000000u | ((kGateCode - (stub + 4u)) & 0x03FFFFFCu));    // b the gate
++    WriteGuest32(stub + 8u, sg.first[i]);                                                 // the first word
++    WriteGuest32(stub + 12u, 0x48000000u | ((at + 4u - (stub + 12u)) & 0x03FFFFFCu));    // b the second
+   }
+   jit.InvalidateICache(kGate, kGateEnd - kGate, true);
+   for (std::size_t i = 0; i < kSoundCount; ++i)
+   {
+-    const SoundEntry& e = kSoundEntries[i];
++    const std::uint32_t at = sg.where[i];
+     const std::uint32_t stub = kGateStubs + 16u * static_cast<std::uint32_t>(i);
+-    WriteGuest32(e.address, 0x48000000u | ((stub - e.address) & 0x03FFFFFCu));  // b the stub
+-    jit.InvalidateICache(e.address, 4, true);
++    WriteGuest32(at, 0x48000000u | ((stub - at) & 0x03FFFFFCu));  // b the stub
++    jit.InvalidateICache(at, 4, true);
+   }
+-  sg.main_thread = ReadGuest32(0x800000E4u);  // (at the loop's head: the game's thread)
++  // (at the loop's head: the game's thread and its context; on TE, the thread's word stays 0)
++  sg.main_thread = ReadGuest32(0x800000E4u);
++  sg.main_context = ReadGuest32(0x800000D4u);
+   sg.installed = true;
+   std::fprintf(stderr,
+-               "[srnp rollback] sound: %zu functions of the sound gated (the main thread 0x%08X): in a replayed "
++               "[srnp rollback] sound: %zu functions of the sound gated (%s, the main thread 0x%08X, context 0x%08X): in a replayed "
+                "frame, the first run's calls give back their values without sounding again\n",
+-               kSoundCount, sg.main_thread);
++               kSoundCount, GameName(), sg.main_thread, sg.main_context);
+ }
+ 
+ // A frame begins at the loop's head: the one that ends is closed (a replayed frame's calls as they went now
+@@ -724,8 +749,8 @@ void SoundAsk(CPUState* st)
+   }
+   const std::uint32_t trampoline = kGateStubs + 16u * i + 8u;
+   // The game's thread, outside an interrupt (whose callbacks run with a context of their own)
+-  const bool main = sg.main_thread != 0 && ReadGuest32(0x800000E4u) == sg.main_thread &&
+-                    ReadGuest32(0x800000D4u) == sg.main_thread;
++  const bool main = sg.main_context != 0 && ReadGuest32(0x800000E4u) == sg.main_thread &&
++                    ReadGuest32(0x800000D4u) == sg.main_context;
+   if (sg.mode == SoundMode::Off || !main)
+   {
+     if (sg.mode != SoundMode::Off)
+@@ -937,7 +962,8 @@ void RollbackRacersAfterStep(std::uint64_t frame, const std::vector<Pad>& pads,
+   const Settings& c = Config();
+   if (!s.ready)
+   {
+-    if (CurrentGame() != Game::Riders)
++    // (Tournament Edition: with its own ranges, SRNP_ROLLBACK_RANGES; work/phase3/plages_g_racers_te.txt)
++    if (CurrentGame() != Game::Riders && CurrentGame() != Game::TE)
+       return;
+     Prepare();
+   }
+-- 
+2.34.1.windows.1
+
